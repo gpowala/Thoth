@@ -1,0 +1,89 @@
+@if (loading && !structure) {
+  <div class="ts-loading"><span class="skeleton" style="width: 50%"></span><span class="skeleton" style="width: 75%"></span></div>
+} @else if (structure) {
+  <div class="ts">
+    <div class="tabs ts-tabs" role="tablist">
+      <button type="button" role="tab" class="tab" [class.active]="activeTab === 'steps'" [attr.aria-selected]="activeTab === 'steps'" (click)="activeTab = 'steps'">
+        <mat-icon>view_list</mat-icon>Steps <span class="tab-badge">{{ items.length }}</span>
+      </button>
+      <button type="button" role="tab" class="tab" [class.active]="activeTab === 'code'" [attr.aria-selected]="activeTab === 'code'" (click)="activeTab = 'code'">
+        <mat-icon>code</mat-icon>Code
+      </button>
+      <button type="button" role="tab" class="tab" [class.active]="activeTab === 'plan'" [attr.aria-selected]="activeTab === 'plan'" (click)="activeTab = 'plan'">
+        <mat-icon>event_note</mat-icon>Plan
+        @if (plan) { <span class="tab-badge">{{ planAssigned() }}/{{ planStepCount() }}</span> }
+      </button>
+      <button type="button" role="tab" class="tab" [class.active]="activeTab === 'run'" [attr.aria-selected]="activeTab === 'run'" (click)="activeTab = 'run'">
+        <mat-icon>play_circle</mat-icon>Run
+        @if (runStatus) { <span class="tab-badge run-badge" [class]="'tab-badge run-badge run-' + runStatus">{{ runStatus }}</span> }
+      </button>
+      <span class="tabs-spacer"></span>
+      <button type="button" class="btn btn-secondary ts-run" (click)="runTest()" [disabled]="runStatus === 'running'" title="Run this test with pytest">
+        <mat-icon>play_arrow</mat-icon>Run
+      </button>
+      <app-save-indicator [state]="saveState" [reloadable]="true" (overwrite)="overwrite()" (reload)="reload()" (retry)="save()"></app-save-indicator>
+      <button type="button" class="ts-auto" [class.on]="autoSave" (click)="toggleAutoSave()" [title]="autoSave ? 'Auto-save is on' : 'Auto-save is off'">
+        <span class="ts-switch"><span></span></span>Auto-save
+      </button>
+      @if (!autoSave || saveState.status === 'error') {
+        <button type="button" class="btn btn-ghost" (click)="revert()" [disabled]="!dirty">Revert</button>
+        <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!dirty || saveState.status === 'saving'">
+          <mat-icon>save</mat-icon>Save
+        </button>
+      }
+    </div>
+
+    <div class="tab-panel" [hidden]="activeTab !== 'steps'">
+      <div class="ts-filters" role="tablist">
+        @for (f of filters; track f.id) {
+          <button type="button" role="tab" class="ts-filter" [class.active]="filter === f.id" [attr.aria-selected]="filter === f.id" (click)="filter = f.id">{{ f.label }}</button>
+        }
+      </div>
+      <app-sectioned-steps
+        layout="list"
+        [items]="items"
+        [sections]="sections"
+        [plan]="plan"
+        [plans]="plans"
+        [planPath]="planPath"
+        [filter]="filter"
+        [itemTemplate]="row"
+        (sectionsChange)="onSections($event)"
+        (planPathChange)="onPlanPath($event)"
+      ></app-sectioned-steps>
+      @if (!items.length) {
+        <div class="ts-empty">No step markers found in this test.</div>
+      }
+    </div>
+
+    @if (activeTab === 'code') {
+      <div class="tab-panel">
+        <app-live-code [code]="script" [title]="dirty ? 'Preview (unsaved)' : 'Test script'" [subtitle]="'thot/' + structure.path" maxHeight="calc(100vh - 380px)"></app-live-code>
+      </div>
+    }
+
+    @if (activeTab === 'plan') {
+      <div class="tab-panel">
+        <app-plan-status [plan]="plan" [planPath]="planPath" [sections]="sections" [order]="order" (openPlan)="openPlan()" (showStep)="activeTab = 'steps'"></app-plan-status>
+      </div>
+    }
+
+    <div class="tab-panel" [hidden]="activeTab !== 'run'">
+      @if (dirty) {
+        <div class="ts-run-note"><mat-icon>info</mat-icon>Unsaved section/plan edits only change comments — the run uses the file on disk.</div>
+      }
+      <app-test-run [repositoryId]="repositoryId" [path]="structure.path" (statusChange)="runStatus = $event"></app-test-run>
+    </div>
+  </div>
+} @else if (error) {
+  <div class="ts-error"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+}
+
+<ng-template #row let-item>
+  <div class="ts-row" [class]="'ts-' + item.kind">
+    <span class="ts-n tabular">{{ item.n ?? '' }}</span>
+    <mat-icon class="ts-icon">{{ icon(item) }}</mat-icon>
+    <span class="ts-label">{{ label(item) }}</span>
+    <code class="ts-code" [title]="item.code.join('\n')">{{ preview(item) }}</code>
+  </div>
+</ng-template>

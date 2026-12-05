@@ -54,6 +54,16 @@
         ]
       },
       {
+        "from": "../python",
+        "to": "python",
+        "filter": [
+          "**/*",
+          "!tests/**",
+          "!**/__pycache__/**",
+          "!.pytest_cache/**"
+        ]
+      },
+      {
         "from": "resources/node",
         "to": "node",
         "filter": [
@@ -69,7 +79,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "include": "installer/installer.nsh"
     }
   },
   "devDependencies": {

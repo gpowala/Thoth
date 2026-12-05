@@ -3,44 +3,79 @@
     <!-- Session setup -->
     @case (TestCreationStatus.SESSION_SETUP) {
       <div class="session-setup">
-        <div class="session-setup-content">
+        <form class="session-setup-content card anim-rise" (ngSubmit)="createRecordingSession()">
+          <div class="session-setup-icon"><mat-icon>fiber_manual_record</mat-icon></div>
           <div class="session-setup-header">Start a new recording session</div>
           <p class="session-setup-hint">Pick a repository and describe the test you're about to record.</p>
 
-          <mat-form-field appearance="outline" class="session-setup-field">
-            <mat-label>Repository</mat-label>
-            <mat-select [(ngModel)]="selectedRepositoryId">
+          <div class="field">
+            <label for="setupRepository">Repository</label>
+            <select id="setupRepository" name="repository" class="select" [(ngModel)]="selectedRepositoryId"
+              (ngModelChange)="onRepositoryChange()" [class.placeholder]="selectedRepositoryId === null">
+              <option [ngValue]="null">No repository (standalone bundle)</option>
               @for (repository of repositories; track repository.id) {
-                <mat-option [value]="repository.id">{{ repository.name }}</mat-option>
+                <option [ngValue]="repository.id">{{ repository.name }}</option>
               }
-            </mat-select>
-          </mat-form-field>
+            </select>
+          </div>
 
-          <mat-form-field appearance="outline" class="session-setup-field">
-            <mat-label>Test name</mat-label>
-            <input matInput [(ngModel)]="testName">
-          </mat-form-field>
+          @if (selectedRepositoryId !== null) {
+            <div class="field" @fadeRise>
+              <label for="setupFolder">Folder <span class="field-optional">optional</span></label>
+              <div class="folder-input">
+                <span class="folder-prefix mono">thot/tests/</span>
+                <input id="setupFolder" name="folder" class="input mono" [(ngModel)]="testFolder" list="setupFolderList"
+                  placeholder="e.g. smoke/checkout" autocomplete="off">
+              </div>
+              <datalist id="setupFolderList">
+                @for (folder of testFolders; track folder) {
+                  <option [value]="folder"></option>
+                }
+              </datalist>
+              <span class="field-hint">Generated test is written to <code>thot/tests/{{ testFolder ? testFolder.trim() + '/' : '' }}{{ testFileStem() }}.py</code></span>
+            </div>
+            <div class="field" @fadeRise>
+              <label for="setupPlan">Plan <span class="field-optional">optional</span></label>
+              <select id="setupPlan" name="plan" class="select" [(ngModel)]="testPlanPath" [class.placeholder]="!testPlanPath">
+                <option [ngValue]="null">No plan — group steps freely</option>
+                @for (p of testPlans; track p.path) {
+                  <option [ngValue]="p.path">{{ p.title }}</option>
+                }
+              </select>
+            </div>
+          }
 
-          <mat-form-field appearance="outline" class="session-setup-field">
-            <mat-label>Test description</mat-label>
-            <textarea matInput rows="4" [(ngModel)]="testDescription"></textarea>
-          </mat-form-field>
+          <div class="field">
+            <label for="setupTestName">Test name</label>
+            <input id="setupTestName" name="testName" class="input" [(ngModel)]="testName" placeholder="e.g. Login with valid credentials">
+          </div>
 
-          <button class="btn btn-primary session-setup-action" (click)="createRecordingSession()">
-            <mat-icon>fiber_manual_record</mat-icon>
-            Start
-          </button>
-        </div>
+          <div class="field">
+            <label for="setupTestDescription">Test description</label>
+            <textarea id="setupTestDescription" name="testDescription" class="textarea" rows="4" [(ngModel)]="testDescription"
+              placeholder="What does this test verify?"></textarea>
+          </div>
+
+          <div class="session-setup-footer">
+            <button type="submit" class="btn btn-primary session-setup-action">
+              <span class="rec-glyph"></span>
+              Start recording
+            </button>
+          </div>
+        </form>
       </div>
     }
 
     <!-- Session created — connection link -->
     @case (TestCreationStatus.SESSION_CREATED) {
       <div class="session-created">
-        <div class="session-created-card">
-          <mat-icon class="session-created-icon">link</mat-icon>
+        <div class="session-created-card card anim-rise">
+          <div class="session-created-icon">
+            <span class="waiting-ring"></span>
+            <mat-icon>link</mat-icon>
+          </div>
           <div class="session-created-title">Session ready</div>
-          <p class="session-created-hint">Connect to this session using the link below.</p>
+          <p class="session-created-hint">Connect to this session using the link below. Waiting for the recorder…</p>
           <div class="session-link-row">
             <input #linkInput class="input" type="text" [value]="session.url" readonly>
             <button class="icon-btn" [class.copied]="linkCopied" (click)="copyLink(linkInput)"
@@ -48,9 +83,9 @@
               <mat-icon>{{ linkCopied ? 'check' : 'content_copy' }}</mat-icon>
             </button>
           </div>
-          @if (linkCopied) {
-            <div class="session-link-copied">Link copied to clipboard</div>
-          }
+          <div class="session-link-copied" [class.visible]="linkCopied" aria-live="polite">
+            {{ linkCopied ? 'Link copied to clipboard' : '' }}
+          </div>
         </div>
       </div>
     }
@@ -63,14 +98,36 @@
             <div class="recording-title">{{ session.name }}</div>
             <div class="session-status" [class.active]="session.status.isActive">
               <span class="status-dot"></span>
-              {{ session.status.isActive ? 'Recording active' : 'Session inactive' }}
+              {{ session.status.isActive ? 'Recording' : 'Stopped' }}
             </div>
+            <span class="badge tabular">{{ processedEvents.length }} {{ processedEvents.length === 1 ? 'step' : 'steps' }}</span>
+            @if (session.status.inserts.length) {
+              <span class="badge tabular">+{{ session.status.inserts.length }} inserted</span>
+            }
+            @if (session.repositoryId) {
+              <span class="badge target-badge" [title]="'Output: thot/tests/' + (session.folder ? session.folder + '/' : '')">
+                <mat-icon>inventory_2</mat-icon>{{ session.repositoryName || 'Repository' }}<span class="target-folder">/ tests{{ session.folder ? '/' + session.folder : '' }}</span>
+              </span>
+            }
           </div>
           <div class="toolbar-actions">
-            <button class="btn btn-secondary" (click)="generateScript()" [disabled]="processedEvents.length === 0">
-              <mat-icon>code</mat-icon>
-              Generate Playwright test
-            </button>
+            @if (session.repositoryId) {
+              <app-save-indicator [state]="session.status.save" (overwrite)="saveNow(true)" (retry)="saveNow(false)"></app-save-indicator>
+              @if (generatedTestPath || session.status.save?.status === 'saved') {
+                <button class="btn btn-ghost" (click)="openGeneratedTest()" title="Open the saved test in the Tests view">
+                  <mat-icon>open_in_new</mat-icon>
+                  Open in Tests
+                </button>
+              }              <button class="btn btn-secondary" (click)="runTest()" [disabled]="processedEvents.length === 0 || runStatus === 'running'" title="Save, then run this test with pytest">
+                <mat-icon>play_arrow</mat-icon>
+                Run
+              </button>
+            } @else {
+              <button class="btn btn-secondary" (click)="generateScript()" [disabled]="processedEvents.length === 0">
+                <mat-icon>code</mat-icon>
+                Generate Playwright test
+              </button>
+            }
             <button class="btn btn-primary" (click)="stopSession()" [disabled]="!session.status.isActive">
               <mat-icon>stop</mat-icon>
               Stop session
@@ -78,49 +135,136 @@
           </div>
         </div>
 
-        @if (generatedScript) {
-          <div class="script-panel">
-            <div class="script-panel-header">
-              <span class="script-panel-title">Generated Playwright test (Python)</span>
-              <button class="icon-btn" [class.copied]="scriptCopied" (click)="copyScript()"
-                [title]="scriptCopied ? 'Copied!' : 'Copy script'">
-                <mat-icon>{{ scriptCopied ? 'check' : 'content_copy' }}</mat-icon>
-              </button>
-            </div>
-            @if (bundlePath) {
-              <div class="script-panel-bundle">
+        <div class="tabs record-tabs" role="tablist">
+          <button type="button" role="tab" class="tab" [class.active]="activeTab === 'steps'" [attr.aria-selected]="activeTab === 'steps'" (click)="setTab('steps')">
+            <mat-icon>view_module</mat-icon>Steps <span class="tab-badge">{{ processedEvents.length }}</span>
+          </button>
+          <button type="button" role="tab" class="tab" [class.active]="activeTab === 'code'" [attr.aria-selected]="activeTab === 'code'" (click)="setTab('code')">
+            <mat-icon>code</mat-icon>Code
+            @if (unseenCode) { <span class="tab-badge live">new</span> }
+          </button>
+          <button type="button" role="tab" class="tab" [class.active]="activeTab === 'plan'" [attr.aria-selected]="activeTab === 'plan'" (click)="setTab('plan')">
+            <mat-icon>event_note</mat-icon>Plan
+            @if (plan) { <span class="tab-badge">{{ planAssigned() }}/{{ planStepCount() }}</span> }
+          </button>
+          @if (session.repositoryId) {
+            <button type="button" role="tab" class="tab" [class.active]="activeTab === 'run'" [attr.aria-selected]="activeTab === 'run'" (click)="setTab('run')">
+              <mat-icon>play_circle</mat-icon>Run
+              @if (runStatus) { <span [class]="'tab-badge run-badge run-' + runStatus">{{ runStatus }}</span> }
+            </button>
+          }
+        </div>
+
+        @if (session.repositoryId) {
+          <div class="tab-panel" [hidden]="activeTab !== 'run'">
+            <app-test-run
+              [repositoryId]="session.repositoryId"
+              [prepare]="prepareRun"
+              hint="Record at least one step to run the test."
+              (statusChange)="runStatus = $event"
+            ></app-test-run>
+          </div>
+        }
+
+        @if (activeTab === 'code') {
+          <div class="tab-panel">
+            @if (bundlePath && !session.repositoryId) {
+              <div class="script-panel-bundle code-note">
                 Bundle written to <code>{{ bundlePath }}</code> — includes <code>test.py</code>,
                 <code>thoth_visual.py</code>, and <code>baselines/</code>.
               </div>
             }
-            <pre class="script-panel-body">{{ generatedScript }}</pre>
+            <app-live-code
+              [code]="session.status.code?.script ?? ''"
+              [title]="session.repositoryId ? 'Live test' : 'Live preview'"
+              [subtitle]="session.status.save?.path ? 'thot/' + session.status.save?.path : (session.repositoryId ? '' : 'not saved — no repository')"
+            ></app-live-code>
           </div>
         }
 
-        <div class="filter-bar">
-          <button class="filter-button active">All steps</button>
-          <button class="filter-button">Recorded only</button>
-          <button class="filter-button">Gherkin only</button>
-          <button class="filter-button">Scripts only</button>
+        @if (activeTab === 'plan') {
+          <div class="tab-panel">
+            <app-plan-status
+              [plan]="plan"
+              [planPath]="session.status.planPath"
+              [sections]="session.status.sections"
+              [order]="eventOrder"
+              (openPlan)="openPlan()"
+              (showStep)="setTab('steps')"
+            ></app-plan-status>
+          </div>
+        }
+
+        <div class="tab-panel steps-panel" [hidden]="activeTab !== 'steps'">
+        <div class="filter-bar" role="tablist">
+          @for (f of stepFilters; track f.id) {
+            <button type="button" class="filter-button" role="tab" [class.active]="stepFilter === f.id" [attr.aria-selected]="stepFilter === f.id"
+              (click)="setFilter(f.id)">
+              {{ f.label }}
+              <span class="filter-count tabular">{{ filterCount(f.id) }}</span>
+            </button>
+          }
         </div>
 
-        <div class="flow" #flow>
-          <svg class="flow-svg" [attr.width]="flowWidth" [attr.height]="flowHeight">
-            <path class="flow-path" [attr.d]="flowPath"></path>
-          </svg>
-          <div class="steps-container">
-          @for (event of processedEvents; track event.id) {
-            <div class="step-card">
-              <button type="button" class="add-step-button left" (click)="addStepBefore($index)" title="Add step before">
-                <span>+</span>
+        <app-flow class="flow" [live]="session.status.isActive">
+          <app-sectioned-steps class="steps-sectioned"
+            [items]="sectionedItems"
+            [sections]="session.status.sections"
+            [plan]="plan"
+            [plans]="planChoices"
+            [planPath]="session.status.planPath"
+            [plansAvailable]="!!session.repositoryId"
+            [filter]="stepFilter"
+            [itemTemplate]="stepCard"
+            (sectionsChange)="saveStructure($event, session.status.planPath)"
+            (planPathChange)="saveStructure(session.status.sections, $event)"
+          ></app-sectioned-steps>
+          <ng-template #stepCard let-entry>
+            @let item = entry.item;
+            @if (item.kind === 'insert') {
+              <div class="step-card insert-card" [ngClass]="'insert-' + item.insert.kind"
+                [@cardEnter]="{ value: '', params: { delay: stepDelay(entry.index) } }"
+                (@cardEnter.done)="scheduleFlowUpdate()">
+                <button type="button" class="add-step-button left" (click)="openPicker('before', null, item.insert)" title="Add step before">
+                  <mat-icon>add</mat-icon>
+                </button>
+                <button type="button" class="add-step-button right" (click)="openPicker('after', null, item.insert)" title="Add step after">
+                  <mat-icon>add</mat-icon>
+                </button>
+                <div class="step-header">
+                  <div class="step-title">
+                    <span class="step-number insert-glyph"><mat-icon>{{ item.insert.kind === 'script' ? 'terminal' : 'code' }}</mat-icon></span>
+                    {{ item.insert.label || (item.insert.kind === 'script' ? scriptTitle(item.insert.scriptPath) : 'Python snippet') }}
+                    <span class="modality-badge insert-badge">{{ item.insert.kind }}</span>
+                  </div>
+                  <button type="button" class="icon-btn borderless danger insert-remove" (click)="removeInsert(item.insert)" title="Remove inserted step">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+                <div class="step-content">
+                  @if (item.insert.kind === 'script') {
+                    <p class="step-description insert-path mono" [title]="item.insert.scriptPath">{{ item.insert.scriptPath }}</p>
+                  } @else {
+                    <pre class="insert-code">{{ item.insert.code || 'pass' }}</pre>
+                  }
+                </div>
+              </div>
+            } @else {
+            @let event = item.event;
+            <div class="step-card"
+              [class.latest]="item.n === processedEvents.length && session.status.isActive"
+              [@cardEnter]="{ value: '', params: { delay: stepDelay(entry.index) } }"
+              (@cardEnter.done)="scheduleFlowUpdate()">
+              <button type="button" class="add-step-button left" (click)="openPicker('before', event)" title="Add step before">
+                <mat-icon>add</mat-icon>
               </button>
-              <button type="button" class="add-step-button right" (click)="addStepAfter($index)" title="Add step after">
-                <span>+</span>
+              <button type="button" class="add-step-button right" (click)="openPicker('after', event)" title="Add step after">
+                <mat-icon>add</mat-icon>
               </button>
               <div class="step-header">
                 <!-- Hovering (or focusing) the title reveals the full captured envelope. -->
                 <div class="step-title" tabindex="0">
-                  <span class="step-number">{{ $index + 1 }}</span>
+                  <span class="step-number">{{ item.n }}</span>
                   {{ eventTitle(event) }}
                   @if (eventModality(event); as kind) {
                     <span class="modality-badge" [ngClass]="'modality-' + kind">{{ kind }}</span>
@@ -207,13 +351,45 @@
                     }
                   }
                 </div>
-                <p class="step-timestamp">{{ event.timestamp | date:'medium' }}</p>
+                <p class="step-timestamp tabular">{{ event.timestamp | date:'medium' }}</p>
               </div>
+            </div>
+            }
+          </ng-template>
+          <div class="steps-container ghost-row">
+          @if (session.status.isActive) {
+            <div class="step-ghost" @fadeRise>
+              <div class="step-ghost-head">
+                <span class="ghost-dot"></span>
+                Listening for the next action…
+              </div>
+              <span class="skeleton" style="width: 70%"></span>
+              <span class="skeleton" style="width: 45%"></span>
             </div>
           }
           </div>
+          @if (!session.status.isActive && processedEvents.length === 0) {
+            <div class="empty-state">
+              <mat-icon>gesture</mat-icon>
+              <span>No steps were recorded in this session.</span>
+            </div>
+          }
+        </app-flow>
         </div>
       </div>
+
+      @if (picker) {
+        <app-step-insert-picker
+          [repositoryId]="session.repositoryId"
+          [repositoryName]="session.repositoryName"
+          [side]="picker.side"
+          [anchorLabel]="picker.anchorLabel"
+          [busy]="picker.busy"
+          [error]="picker.error"
+          (submitted)="submitInsert($event)"
+          (cancelled)="closePicker()"
+        ></app-step-insert-picker>
+      }
     }
   }
 </div>

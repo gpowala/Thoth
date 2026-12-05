@@ -1,10 +1,10 @@
 <div class="page">
-  <div class="mt-header">
+  <div class="page-header">
     <div>
       <div class="page-title">Manage tests</div>
       <div class="page-subtitle">Browse and create tests across your repositories.</div>
     </div>
-    <mat-tab-group (selectedIndexChange)="onTabChange($event)" class="mt-tabs">
+    <mat-tab-group (selectedIndexChange)="onTabChange($event)" class="mt-tabs" animationDuration="240ms">
       <mat-tab label="Manage tests"></mat-tab>
       <mat-tab label="Create new test"></mat-tab>
     </mat-tab-group>
@@ -17,27 +17,27 @@
         <span>Select a repository to browse its tests.</span>
       </div>
     } @else {
-      <div class="mt-card">
+      <div class="mt-card card anim-rise">
         <div class="mt-card-title">Create new test</div>
         <div class="mt-card-subtitle">Provide test details for a new recording session.</div>
 
         <div class="mt-form-grid">
-          <mat-form-field appearance="outline">
-            <mat-label>Repository</mat-label>
-            <mat-select>
+          <div class="field">
+            <label for="mtRepository">Repository</label>
+            <select id="mtRepository" class="select">
               @for (repo of repositories; track repo.id) {
-                <mat-option [value]="repo.id">{{ repo.name }}</mat-option>
+                <option [value]="repo.id">{{ repo.name }}</option>
               }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Test name</mat-label>
-            <input matInput #nameInput>
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Description</mat-label>
-            <input matInput #descriptionInput>
-          </mat-form-field>
+            </select>
+          </div>
+          <div class="field">
+            <label for="mtName">Test name</label>
+            <input id="mtName" class="input" #nameInput>
+          </div>
+          <div class="field">
+            <label for="mtDescription">Description</label>
+            <input id="mtDescription" class="input" #descriptionInput>
+          </div>
         </div>
 
         <div class="mt-actions">

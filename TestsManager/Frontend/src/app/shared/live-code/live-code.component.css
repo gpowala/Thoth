@@ -1,0 +1,148 @@
+:host {
+  display: block;
+}
+
+.lc {
+  overflow: hidden;
+}
+
+.lc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lc-icon {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+}
+
+.lc-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.lc-subtitle {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.lc-spacer {
+  flex: 1;
+}
+
+.lc-changes {
+  font-size: 11.5px;
+  color: var(--accent);
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.lc-follow {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.lc-follow.on {
+  color: var(--accent);
+  border-color: rgba(124, 139, 255, 0.35);
+}
+
+.lc-scroll {
+  overflow: auto;
+  background: var(--bg-sunken);
+  scroll-behavior: auto;
+}
+
+.lc-code {
+  padding: 10px 0;
+  min-width: max-content;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.lc-line {
+  display: flex;
+  position: relative;
+  padding-right: 18px;
+  white-space: pre;
+}
+
+.lc-line:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.lc-n {
+  flex-shrink: 0;
+  width: 52px;
+  padding-right: 16px;
+  text-align: right;
+  color: var(--text-3);
+  opacity: 0.55;
+  user-select: none;
+}
+
+.lc-text {
+  color: var(--text-1);
+}
+
+/* Changed-line flash: accent wash + gutter bar that fade out */
+.lc-line.changed {
+  animation: line-flash 1600ms var(--ease-out) both;
+}
+
+.lc-line.changed::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  animation: line-bar 1600ms ease both;
+}
+
+.lc-line.changed .lc-n {
+  color: var(--accent);
+  opacity: 1;
+}
+
+@keyframes line-flash {
+  0% { background: rgba(124, 139, 255, 0.32); }
+  100% { background: rgba(124, 139, 255, 0); }
+}
+
+@keyframes line-bar {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.lc-empty {
+  padding: 32px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* Token colours (muted, readable on black) */
+.tk-kw { color: #c792ea; }
+.tk-const { color: #f78c6c; }
+.tk-builtin { color: #82aaff; }
+.tk-fn { color: #82aaff; }
+.tk-str { color: #c3e88d; }
+.tk-num { color: #f78c6c; }
+.tk-comment { color: var(--text-3); font-style: italic; }
+.tk-marker { color: var(--accent); background: rgba(124, 139, 255, 0.08); border-radius: 3px; }
+.tk-deco { color: #ffcb6b; }
+.tk-op { color: #89ddff; }

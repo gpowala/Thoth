@@ -5,6 +5,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Repository } from '../../../models/repository';
 import { RepositoriesHttpService } from '../../../services/repositories-http-service';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { DataTableCellDirective, DataTableColumn, DataTableComponent } from '../../../shared/data-table/data-table.component';
 
 @Component({
   selector: 'app-repositories',
@@ -12,7 +14,9 @@ import { FormsModule } from '@angular/forms';
   imports: [
     MatIconModule,
     FormsModule,
-    MatProgressSpinnerModule
+    MatProgressSpinnerModule,
+    DataTableComponent,
+    DataTableCellDirective
   ],
   templateUrl: './repositories.component.html',
   styleUrl: './repositories.component.css',
@@ -20,6 +24,18 @@ import { FormsModule } from '@angular/forms';
 })
 export class RepositoriesComponent {
   repositories: Repository[] = [];
+  isLoadingRepositories = true;
+
+  readonly columns: DataTableColumn<Repository>[] = [
+    { key: 'id', label: 'ID', sortable: true, width: '64px', cellClass: 'dt-cell-muted dt-cell-mono' },
+    { key: 'name', label: 'Name', sortable: true, cellClass: 'dt-cell-strong' },
+    { key: 'url', label: 'URL', sortable: true },
+    { key: 'user', label: 'User', sortable: true },
+    { key: 'directory', label: 'Local directory', sortable: true, cellClass: 'dt-cell-muted' },
+    { key: 'actions', label: '', width: '56px', align: 'right' }
+  ];
+
+  readonly trackRepository = (repo: Repository) => repo.id;
 
   repositoryName: string = "";
   repositoryUrl: string = "";
@@ -41,9 +57,14 @@ export class RepositoriesComponent {
 
   constructor(
     private repositoryHttpService: RepositoriesHttpService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private router: Router
   ) {
     this.getRepositories();
+  }
+
+  openRepository(repo: Repository): void {
+    this.router.navigate(['/repo', repo.id]);
   }
 
   browseForDirectory() {
@@ -161,10 +182,13 @@ export class RepositoriesComponent {
     this.repositoryHttpService.getRepositories().subscribe({
       next: (repos: Repository[]) => {
         this.repositories = repos;
+        this.isLoadingRepositories = false;
         this.cdr.detectChanges();
       },
       error: (error) => {
         console.error('Error fetching repositories:', error);
+        this.isLoadingRepositories = false;
+        this.cdr.detectChanges();
       }
     });
   }
@@ -215,6 +239,7 @@ export class RepositoriesComponent {
     this.repositoryHttpService.unregisterRepository(repositoryId.toString()).subscribe({
       next: () => {
         this.repositories = this.repositories.filter(repo => repo.id !== repositoryId);
+        this.cdr.detectChanges();
         console.log('Repository unregistered successfully');
         this.getRepositories();
       },

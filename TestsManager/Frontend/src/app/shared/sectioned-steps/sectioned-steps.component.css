@@ -1,0 +1,393 @@
+:host {
+  display: block;
+}
+
+.ss {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ss-spacer {
+  flex: 1;
+}
+
+.ss-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* Plan panel */
+.ss-plan {
+  overflow: hidden;
+}
+
+.ss-plan-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.ss-plan-icon {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+}
+
+.ss-plan-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.ss-plan-select {
+  width: auto;
+  min-width: 200px;
+  height: 28px;
+  font-size: 12.5px;
+}
+
+.ss-plan-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.ss-progress-bar {
+  position: relative;
+  width: 72px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ss-progress-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--success);
+  transition: width 480ms var(--ease-out);
+}
+
+.ss-plan-steps {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 8px;
+  border-top: 1px solid var(--border);
+  max-height: 260px;
+  overflow: auto;
+}
+
+.ss-plan-scenario {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.ss-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: grab;
+  transition: background-color var(--dur-1) ease, opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-out);
+}
+
+.ss-plan-step:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-1);
+}
+
+.ss-plan-step.dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+}
+
+.ss-grip {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+  opacity: 0.5;
+}
+
+.ss-plan-step:hover .ss-grip {
+  opacity: 1;
+}
+
+.ss-plan-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ss-plan-step:not(.assigned) .ss-plan-text {
+  color: var(--text-3);
+}
+
+.ss-unassigned {
+  padding: 0 7px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--warning);
+}
+
+.ss-plan-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 20px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success);
+  font-family: var(--font);
+  font-size: 11px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-plan-target mat-icon {
+  font-size: 13px;
+  width: 13px;
+  height: 13px;
+}
+
+.ss-assign {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+/* Selection toolbar */
+.ss-toolbar {
+  position: sticky;
+  top: 72px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(124, 139, 255, 0.35);
+  border-radius: var(--radius-lg);
+  background: rgba(10, 10, 14, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-2);
+}
+
+.ss.list .ss-toolbar {
+  top: 0;
+}
+
+.ss-sel-count {
+  padding: 0 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.ss-kw-select {
+  width: 92px;
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.ss-title-input {
+  width: 220px;
+  height: 30px;
+}
+
+/* Groups and section bands */
+.ss-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ss.list .ss-groups {
+  gap: 8px;
+}
+
+.ss-band {
+  position: relative;
+  padding: 0 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--kw) 30%, var(--border));
+  border-radius: calc(var(--radius-lg) + 4px);
+  background: linear-gradient(180deg, var(--kw-soft), transparent 72px);
+  /* backwards (not both): no lingering transform, so the band never becomes a stacking
+     context that would push the record view's flow connectors below its background. */
+  animation: band-in 420ms var(--ease-out) backwards;
+}
+
+@keyframes band-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.ss.list .ss-band {
+  padding: 0 8px 8px;
+}
+
+.ss-band-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.ss.list .ss-band-head {
+  min-height: 38px;
+}
+
+.ss-band-title {
+  flex: 1 1 200px;
+  max-width: 420px;
+  min-width: 80px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.ss-band-title:hover {
+  border-color: var(--border);
+}
+
+.ss-band-title:focus {
+  border-color: var(--accent);
+  background: var(--bg-sunken);
+}
+
+.ss-band-range {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.ss-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 2px 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 11px;
+  white-space: nowrap;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.ss-plan-chip.missing {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ss-plan-chip mat-icon {
+  font-size: 13px;
+  width: 13px;
+  height: 13px;
+}
+
+.ss-plan-chip button {
+  display: inline-flex;
+  padding: 1px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.ss-plan-chip button:hover {
+  opacity: 1;
+}
+
+.ss-band-tools {
+  display: flex;
+  gap: 2px;
+  opacity: 0.35;
+  transition: opacity var(--dur-2) ease;
+}
+
+.ss-band:hover .ss-band-tools,
+.ss-band-tools:focus-within {
+  opacity: 1;
+}
+
+.ss-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px 28px;
+}
+
+.ss.list .ss-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Selectable item wrapper */
+.ss-item {
+  position: relative;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-out);
+}
+
+.ss.list .ss-item {
+  border-radius: var(--radius-sm);
+}
+
+.ss-item.selected {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft);
+}
+
+.ss-item.drop-target {
+  box-shadow: 0 0 0 2px var(--success), 0 0 0 6px var(--success-soft);
+  transform: translateY(-2px);
+}
+
+.ss.dragging .ss-item:not(.drop-target) {
+  opacity: 0.85;
+}
+
+.ss-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-3);
+  font-size: 12.5px;
+}

@@ -1,0 +1,211 @@
+.ts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ts-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.ts-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-spacer {
+  flex: 1;
+}
+
+.ts-filters {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.ts-filter {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.ts-filter:hover {
+  color: var(--text-1);
+}
+
+.ts-filter.active {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.ts-dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--warning);
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.ts-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.ts-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+
+.ts-row:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.ts-script,
+.ts-snippet {
+  border-style: dashed;
+}
+
+.ts-n {
+  width: 18px;
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.ts-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+}
+
+.ts-script .ts-icon { color: var(--warning); }
+.ts-snippet .ts-icon { color: var(--accent); }
+
+.ts-label {
+  width: 110px;
+  flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ts-code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.ts-empty,
+.ts-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.ts-error {
+  color: var(--danger);
+}
+
+/* Phase 4: tabs, auto-save switch */
+.ts-tabs {
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.ts-filters {
+  margin-bottom: 12px;
+}
+
+.ts-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ts-auto.on {
+  color: var(--text-1);
+}
+
+.ts-switch {
+  position: relative;
+  width: 26px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  transition: background-color var(--dur-2) ease, border-color var(--dur-2) ease;
+}
+
+.ts-switch span {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) ease;
+}
+
+.ts-auto.on .ts-switch {
+  background: var(--accent-soft);
+  border-color: rgba(124, 139, 255, 0.5);
+}
+
+.ts-auto.on .ts-switch span {
+  transform: translateX(12px);
+  background: var(--accent);
+}
+
+.ts-run { height: 30px; }
+.ts-run-note {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; color: var(--text-2); background: var(--surface-1);
+}
+.ts-run-note mat-icon { font-size: 15px; width: 15px; height: 15px; color: var(--text-3); }

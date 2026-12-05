@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { Repository } from '../models/repository';
 import { ConfigurationProviderService } from './configuration-provider-service';
 
@@ -9,7 +9,16 @@ import { ConfigurationProviderService } from './configuration-provider-service';
   providedIn: 'root'
 })
 export class RepositoriesHttpService {
+  /** Last loaded repository list, shared by the navigation and the Repositories page. */
+  private readonly repositoriesSubject = new BehaviorSubject<Repository[] | null>(null);
+  readonly repositories$ = this.repositoriesSubject.asObservable();
+
   constructor(private configurationProviderService: ConfigurationProviderService, private http: HttpClient) {}
+
+  /** Reloads the shared list (navigation) without a caller needing the result. */
+  refresh(): void {
+    this.getRepositories().subscribe({ error: () => undefined });
+  }
 
   registerRepository(repository: Repository): Observable<Repository> {
     return this.http.get<Repository>(`${this.configurationProviderService.backendApiBaseUrl}/repository`, {
@@ -32,7 +41,8 @@ export class RepositoriesHttpService {
   }
 
   getRepositories(): Observable<Repository[]> {
-    return this.http.get<Repository[]>(this.configurationProviderService.backendApiBaseUrl + '/repositories');
+    return this.http.get<Repository[]>(this.configurationProviderService.backendApiBaseUrl + '/repositories')
+      .pipe(tap(repositories => this.repositoriesSubject.next(repositories)));
   }
 
   listDirectories(path?: string): Observable<{

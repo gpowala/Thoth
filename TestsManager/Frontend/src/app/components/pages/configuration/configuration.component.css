@@ -1,70 +1,119 @@
 .config-card {
-  margin-top: 24px;
-  max-width: 720px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px;
+  max-width: 880px;
+  overflow: hidden;
+}
+
+.config-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  gap: 32px;
+  padding: 22px 24px;
 }
 
 .config-section-title {
-  font-size: 16px;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-1);
 }
 
+.config-section-title mat-icon {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+}
+
 .config-section-hint {
-  margin: 4px 0 18px;
-  font-size: 13px;
-  line-height: 1.5;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.mono-input {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.field-hint code {
   color: var(--text-2);
 }
 
 .config-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 20px;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-sunken);
 }
 
-/* Confirmation dialog */
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(6, 7, 10, 0.6);
-  backdrop-filter: blur(3px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1100;
+.save-btn {
+  min-width: 72px;
 }
 
-.dialog-card {
-  background: var(--surface-1);
-  width: 460px;
-  max-width: 90%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px;
-  box-shadow: var(--shadow-3);
+.save-btn mat-spinner {
+  --mdc-circular-progress-active-indicator-color: var(--text-inverse);
 }
 
-.dialog-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-1);
+@media (max-width: 760px) {
+  .config-row {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
-.dialog-subtitle {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-2);
-  margin-top: 6px;
-}
+/* Python environment card */
+.py-card { margin-top: 16px; }
+.config-section-hint code { font-size: 11.5px; color: var(--text-1); }
+.config-section-hint strong { color: var(--text-1); font-weight: 600; }
 
-.dialog-actions {
-  margin-top: 24px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+.py-ready {
+  margin-left: 4px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600;
+  background: var(--warning-soft); color: var(--warning); animation: tick-pop var(--dur-3) var(--ease-out);
+}
+.py-ready.ok { background: var(--success-soft); color: var(--success); }
+
+.py-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: opacity var(--dur-2) ease; }
+.py-rows.refreshing { opacity: 0.55; }
+.py-row {
+  display: grid; grid-template-columns: 22px 96px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px;
+  border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-1);
+  animation: rise-in var(--dur-3) var(--ease-out) both; transition: background-color var(--dur-1) ease;
+}
+.py-row:first-child { border-top: 0; }
+.py-row:nth-child(2) { animation-delay: 40ms; }
+.py-row:nth-child(3) { animation-delay: 80ms; }
+.py-row:nth-child(4) { animation-delay: 120ms; }
+.py-row:hover { background: var(--surface-2); }
+.py-row .skeleton { grid-column: span 1; height: 10px; }
+.py-row .skeleton:first-child { grid-column: 1 / 3; }
+
+.py-check { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--danger-soft); color: var(--danger); }
+.py-check.ok { background: var(--success-soft); color: var(--success); }
+.py-check mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.py-label { color: var(--text-2); }
+.py-value { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.py-value a { color: var(--accent); }
+.py-dim { color: var(--text-3); }
+.py-warn { color: var(--warning); }
+.py-path { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-2); }
+.py-pkgs { gap: 6px; }
+.py-pkg {
+  display: inline-flex; gap: 5px; padding: 1px 8px; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-1);
+}
+.py-pkg .tabular { color: var(--text-3); }
+.py-pkg.missing { border-color: rgba(242, 85, 90, 0.4); color: var(--danger); }
+.py-error { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--danger); }
+.py-output { display: block; margin-top: 12px; --jo-height: 300px; }
+.py-script { margin-right: auto; align-self: center; font-size: 11.5px; }
+.config-actions .btn mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.config-actions .btn mat-spinner { --mdc-circular-progress-active-indicator-color: var(--text-inverse); }
+
+@media (prefers-reduced-motion: reduce) {
+  .py-row, .py-ready { animation: none; }
 }

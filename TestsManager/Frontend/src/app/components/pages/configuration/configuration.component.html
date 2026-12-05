@@ -1,44 +1,159 @@
 <div class="page">
-  <div class="page-title">Configuration</div>
-  <div class="page-subtitle">Basic settings for Thot Tests Manager.</div>
+  <div class="page-header">
+    <div>
+      <div class="page-title">Configuration</div>
+      <div class="page-subtitle">Basic settings for Thot Tests Manager.</div>
+    </div>
+  </div>
 
   @if (isConfirmOpen) {
     <div class="dialog-overlay">
-      <div class="dialog-card">
+      <div class="dialog-card" role="alertdialog" aria-modal="true">
         <div class="dialog-title">Change database?</div>
         <div class="dialog-subtitle">
           Switching the database will end all active recording sessions. This can't be undone.
         </div>
         <div class="dialog-actions">
           <button class="btn btn-ghost" (click)="cancelSave()">Cancel</button>
-          <button class="btn btn-primary" (click)="confirmSave()">End sessions & change</button>
+          <button class="btn btn-primary" (click)="confirmSave()">End sessions &amp; change</button>
         </div>
       </div>
     </div>
   }
 
-  <div class="config-card">
-    <div class="config-section-title">Database</div>
-    <div class="config-section-hint">
-      Path to the SQLite file where repositories and settings are stored.
-      Changes apply immediately and end any active recording sessions.
-    </div>
+  <section class="config-card card anim-rise">
+    <div class="config-row">
+      <div class="config-meta">
+        <div class="config-section-title">
+          <mat-icon>storage</mat-icon>
+          Database
+        </div>
+        <div class="config-section-hint">
+          Path to the SQLite file where repositories and settings are stored.
+          Changes apply immediately and end any active recording sessions.
+        </div>
+      </div>
 
-    <div class="field">
-      <label>Database file path</label>
-      <input class="input" type="text" [(ngModel)]="databasePath" [disabled]="isSaving"
-        placeholder="C:\path\to\thoth_tests_manager.sqlite">
+      <div class="config-control">
+        <div class="field">
+          <label for="databasePath">Database file path</label>
+          <input id="databasePath" class="input mono-input" type="text" [(ngModel)]="databasePath" [disabled]="isSaving"
+            placeholder="C:\path\to\thoth_tests_manager.sqlite">
+          @if (defaultDatabasePath && databasePath !== defaultDatabasePath) {
+            <span class="field-hint">Default: <code>{{ defaultDatabasePath }}</code></span>
+          }
+        </div>
+      </div>
     </div>
 
     <div class="config-actions">
       <button class="btn btn-ghost" (click)="resetToDefault()" [disabled]="isSaving">Reset to default</button>
-      <button class="btn btn-primary" (click)="requestSave()" [disabled]="isSaving">
+      <button class="btn btn-primary save-btn" (click)="requestSave()" [disabled]="isSaving">
         @if (isSaving) {
-          <mat-spinner diameter="18"></mat-spinner>
+          <mat-spinner diameter="16"></mat-spinner>
         } @else {
           <span>Save</span>
         }
       </button>
     </div>
-  </div>
+  </section>
+
+  <section class="config-card card anim-rise py-card" style="animation-delay: 60ms">
+    <div class="config-row">
+      <div class="config-meta">
+        <div class="config-section-title">
+          <mat-icon>terminal</mat-icon>
+          Python environment
+          @if (python) {
+            <span class="py-ready" [class.ok]="python.ready">{{ python.ready ? 'Ready' : 'Needs setup' }}</span>
+          }
+        </div>
+        <div class="config-section-hint">
+          Recorded tests run with <code>pytest</code>, Playwright and OpenCV (visual element matching) in a dedicated
+          virtual environment. <strong>Install / repair</strong> runs <code>install.bat</code>: it checks for Python 3.9+,
+          creates the venv, installs <code>requirements.txt</code> and the Chromium browser.
+        </div>
+      </div>
+
+      <div class="config-control">
+        @if (pythonError) {
+          <div class="py-error"><mat-icon>error_outline</mat-icon>{{ pythonError }}</div>
+        } @else if (!python) {
+          <div class="py-rows">
+            @for (i of [0, 1, 2, 3]; track i) { <div class="py-row"><span class="skeleton" style="width: 30%"></span><span class="skeleton" style="width: 55%"></span></div> }
+          </div>
+        } @else {
+          <div class="py-rows" [class.refreshing]="pythonLoading">
+            <div class="py-row">
+              <span class="py-check" [class.ok]="python.python.found && python.python.supported"><mat-icon>{{ python.python.found && python.python.supported ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Python</span>
+              <span class="py-value">
+                @if (python.python.found) {
+                  {{ python.python.version }} <span class="py-dim">via <code>{{ python.python.command }}</code></span>
+                  @if (!python.python.supported) { <span class="py-warn">— 3.9 or newer required</span> }
+                } @else {
+                  <span class="py-warn">Not found.</span> <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Install Python 3.9+</a>
+                  <span class="py-dim">(tick “Add python.exe to PATH”)</span>
+                }
+              </span>
+            </div>
+            <div class="py-row">
+              <span class="py-check" [class.ok]="python.venv.present"><mat-icon>{{ python.venv.present ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Virtual env</span>
+              <span class="py-value">
+                <code class="py-path" [title]="python.venv.path">{{ python.venv.path }}</code>
+                @if (python.venv.present) { <span class="py-dim">Python {{ python.venv.version }}</span> } @else { <span class="py-warn">not created</span> }
+              </span>
+            </div>
+            <div class="py-row">
+              <span class="py-check" [class.ok]="packageCount === packageTotal"><mat-icon>{{ packageCount === packageTotal ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Packages</span>
+              <span class="py-value py-pkgs">
+                @for (p of python.packages | keyvalue; track p.key) {
+                  <span class="py-pkg" [class.missing]="!p.value">{{ p.key }} <span class="tabular">{{ p.value ?? 'missing' }}</span></span>
+                }
+              </span>
+            </div>
+            <div class="py-row">
+              <span class="py-check" [class.ok]="python.browser.chromium"><mat-icon>{{ python.browser.chromium ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Browser</span>
+              <span class="py-value">
+                Chromium {{ python.browser.chromium ? 'installed' : 'not installed' }}
+                <code class="py-path" [title]="python.browser.path">{{ python.browser.path }}</code>
+              </span>
+            </div>
+          </div>
+        }
+
+        @if (installJob) {
+          <app-job-output
+            class="py-output"
+            [lines]="installLines"
+            [status]="installJob.status"
+            title="install.bat"
+            [durationMs]="installJob.durationMs"
+            placeholder="Starting installer…"
+            passedLabel="Installed"
+            failedLabel="Install failed"
+          ></app-job-output>
+        }
+      </div>
+    </div>
+
+    <div class="config-actions">
+      @if (python && !python.installScript.present) {
+        <span class="py-dim py-script">install script not found: <code>{{ python.installScript.path }}</code></span>
+      }
+      <button class="btn btn-ghost" (click)="refreshPython()" [disabled]="pythonLoading || installing">
+        <mat-icon>refresh</mat-icon>Refresh
+      </button>
+      <button class="btn btn-primary" (click)="installPython()" [disabled]="installing || (python !== null && !python.installScript.present)">
+        @if (installing) {
+          <mat-spinner diameter="16"></mat-spinner><span>Installing…</span>
+        } @else {
+          <mat-icon>download</mat-icon><span>{{ python?.ready ? 'Repair' : 'Install / repair' }}</span>
+        }
+      </button>
+    </div>
+  </section>
 </div>

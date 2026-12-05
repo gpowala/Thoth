@@ -1,0 +1,71 @@
+@if (!planPath) {
+  <div class="ps-empty">
+    <mat-icon>event_note</mat-icon>
+    <span>No plan bound. Choose one on the Steps tab to track which plan steps are covered.</span>
+  </div>
+} @else if (!plan) {
+  <div class="ps-loading"><span class="skeleton" style="width: 40%"></span><span class="skeleton" style="width: 70%"></span></div>
+} @else {
+  <div class="ps card">
+    <div class="ps-head">
+      <div>
+        <div class="ps-kicker"><mat-icon>event_note</mat-icon>Feature</div>
+        <div class="ps-feature">{{ plan.feature }}</div>
+        @if (plan.description) { <div class="ps-description">{{ plan.description }}</div> }
+      </div>
+      <span class="ps-spacer"></span>
+      <div class="ps-coverage">
+        <span class="ps-coverage-value tabular">{{ assigned }}/{{ total }}</span>
+        <span class="ps-coverage-label">steps assigned</span>
+        <span class="ps-bar"><span [style.width.%]="total ? (assigned / total) * 100 : 0"></span></span>
+      </div>
+      <button type="button" class="btn btn-ghost" (click)="openPlan.emit()"><mat-icon>edit</mat-icon>Edit plan</button>
+    </div>
+
+    @for (sc of scenarios; track sc.id) {
+      <div class="ps-scenario">
+        <div class="ps-scenario-name"><span class="ps-scenario-kind">{{ sc.kind }}:</span> {{ sc.name }}</div>
+        @for (st of sc.steps; track st.id; let i = $index) {
+          <div class="ps-step" [class.assigned]="!!st.section" [style.animation-delay.ms]="i * 30">
+            <span class="kw-chip" [class]="kwClass(st.keyword)">{{ st.keyword }}</span>
+            <span class="ps-text">{{ st.text }}</span>
+            <span class="ps-id mono">{{ st.id }}</span>
+            @if (st.section) {
+              <button type="button" class="ps-target" (click)="showStep.emit(st.section)" [title]="st.section.title || ''">
+                <mat-icon>check_circle</mat-icon>{{ st.range }}
+              </button>
+            } @else {
+              <span class="ps-unassigned"><mat-icon>radio_button_unchecked</mat-icon>unassigned</span>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (unplanned.length || missing.length) {
+      <div class="ps-extra">
+        @if (unplanned.length) {
+          <div class="ps-extra-title">Sections not bound to a plan step</div>
+          @for (s of unplanned; track s.id) {
+            <div class="ps-step extra">
+              <span class="kw-chip" [class]="kwClass(s.keyword)">{{ s.keyword }}</span>
+              <span class="ps-text">{{ s.title || 'Untitled section' }}</span>
+              <span class="ps-range tabular">{{ s.range }}</span>
+            </div>
+          }
+        }
+        @if (missing.length) {
+          <div class="ps-extra-title danger">Bound to steps missing from this plan</div>
+          @for (s of missing; track s.id) {
+            <div class="ps-step extra missing">
+              <span class="kw-chip" [class]="kwClass(s.keyword)">{{ s.keyword }}</span>
+              <span class="ps-text">{{ s.title || 'Untitled section' }}</span>
+              <span class="ps-id mono">{{ s.planStepId }}</span>
+              <span class="ps-range tabular">{{ s.range }}</span>
+            </div>
+          }
+        }
+      </div>
+    }
+  </div>
+}

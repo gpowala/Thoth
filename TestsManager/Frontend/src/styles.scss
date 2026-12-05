@@ -1,0 +1,1310 @@
+@use '@angular/material' as mat;
+
+@include mat.core();
+
+// ---------------------------------------------------------------------------
+// Angular Material — M3 dark theme, then pulled towards near-black surfaces
+// via component tokens further below.
+// ---------------------------------------------------------------------------
+$app-theme: mat.define-theme((
+  color: (
+    theme-type: dark,
+    primary: mat.$azure-palette,
+    tertiary: mat.$blue-palette,
+  ),
+  typography: (
+    brand-family: 'Inter, Segoe UI, system-ui, sans-serif',
+    plain-family: 'Inter, Segoe UI, system-ui, sans-serif',
+  ),
+  density: (
+    scale: -1,
+  ),
+));
+
+html {
+  color-scheme: dark;
+  @include mat.all-component-themes($app-theme);
+}
+
+// ---------------------------------------------------------------------------
+// Design tokens
+// ---------------------------------------------------------------------------
+:root {
+  // Surfaces (near-black ramp)
+  --bg-base: #000000;
+  --bg-sunken: #050505;
+  --surface-1: #0a0a0a;
+  --surface-2: #111111;
+  --surface-3: #161616;
+  --surface-hover: #1a1a1a;
+
+  // Lines (hairlines)
+  --border: #1f1f1f;
+  --border-strong: #2e2e2e;
+  --border-focus: #3d3d3d;
+
+  // Text
+  --text-1: #ededed;
+  --text-2: #a1a1a1;
+  --text-3: #666666;
+  --text-inverse: #0a0a0a;
+
+  // Single restrained accent (soft indigo)
+  --accent: #7c8bff;
+  --accent-hover: #9aa5ff;
+  --accent-contrast: #0b0d1f;
+  --accent-soft: rgba(124, 139, 255, 0.12);
+  --accent-soft-hover: rgba(124, 139, 255, 0.2);
+  --accent-ring: rgba(124, 139, 255, 0.45);
+
+  // Status (muted)
+  --success: #3ecf8e;
+  --success-soft: rgba(62, 207, 142, 0.12);
+  --danger: #f2555a;
+  --danger-soft: rgba(242, 85, 90, 0.12);
+  --warning: #e5b454;
+  --warning-soft: rgba(229, 180, 84, 0.12);
+
+  // Radii
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  // Elevation (subtle; borders do most of the work on black)
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.7);
+  --shadow-3: 0 24px 64px rgba(0, 0, 0, 0.85);
+
+  // Typography
+  --font: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  // Motion
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+
+  // Left "active" marker — one look everywhere (main nav, tree pane, tables, pickers).
+  --marker-width: 2px;
+  --marker-inset: 8px;
+  --marker-radius: 0 2px 2px 0;
+  --marker-color: var(--accent);
+  --marker-glow: 0 0 10px var(--accent-ring);
+}
+
+// ---------------------------------------------------------------------------
+// Base
+// ---------------------------------------------------------------------------
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 14px;
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+  color: var(--text-1);
+  background-color: var(--bg-base);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--accent-soft-hover);
+  color: var(--text-1);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color var(--dur-1) ease;
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+// ---------------------------------------------------------------------------
+// Scrollbars
+// ---------------------------------------------------------------------------
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-pill);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+  background-clip: content-box;
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease,
+    color var(--dur-1) ease, box-shadow var(--dur-2) ease, transform var(--dur-1) ease;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent-ring);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+}
+
+// Primary: inverted (white on black) — the most "modern dark" affordance.
+.btn-primary {
+  background: var(--text-1);
+  color: var(--text-inverse);
+
+  &:hover:not(:disabled) {
+    background: #ffffff;
+  }
+}
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text-1);
+  border-color: var(--border-strong);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-3);
+    border-color: var(--border-focus);
+  }
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-2);
+  border-color: var(--border);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text-1);
+    border-color: var(--border-strong);
+  }
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger-soft);
+
+  &:hover:not(:disabled) {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+  }
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease,
+    border-color var(--dur-1) ease, transform var(--dur-1) ease, box-shadow var(--dur-2) ease;
+
+  .mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--text-1);
+    border-color: var(--border-strong);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent-ring);
+  }
+
+  &.borderless {
+    border-color: transparent;
+  }
+
+  &.danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border-color: transparent;
+  }
+
+  // Copy-to-clipboard confirmation tick
+  &.copied {
+    color: var(--success);
+    border-color: rgba(62, 207, 142, 0.4);
+    background: var(--success-soft);
+
+    .mat-icon {
+      animation: tick-pop var(--dur-3) var(--ease-out);
+    }
+  }
+
+  &:disabled {
+    color: var(--text-3);
+    cursor: not-allowed;
+  }
+}
+
+// Active marker appearing on a newly selected item (same bar as the main nav's indicator).
+@keyframes marker-in {
+  from { transform: scaleY(0); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes tick-pop {
+  0% { transform: scale(0.4) rotate(-25deg); opacity: 0; }
+  60% { transform: scale(1.18) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+// ---------------------------------------------------------------------------
+// Form primitives
+// ---------------------------------------------------------------------------
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field > label,
+.field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.field-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.field-optional {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  color: var(--text-1);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease,
+    background-color var(--dur-1) ease;
+
+  &::placeholder {
+    color: var(--text-3);
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--border-focus);
+  }
+
+  &:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--surface-1);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.input,
+.select {
+  height: 34px;
+  padding: 0 10px;
+}
+
+.textarea {
+  min-height: 84px;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.select {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+
+  option {
+    background: var(--surface-2);
+    color: var(--text-1);
+  }
+
+  &:invalid,
+  &.placeholder {
+    color: var(--text-3);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Page scaffolding
+// ---------------------------------------------------------------------------
+.page {
+  padding: 28px 36px 48px;
+  max-width: 1400px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+}
+
+.page-subtitle {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-top: 4px;
+}
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 64px 16px;
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+
+  .mat-icon {
+    font-size: 28px;
+    width: 28px;
+    height: 28px;
+    opacity: 0.7;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dialogs (custom overlays used by pages)
+// ---------------------------------------------------------------------------
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.dialog-card {
+  background: var(--surface-1);
+  width: 480px;
+  max-width: calc(100% - 32px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-3);
+  animation: dialog-in var(--dur-3) var(--ease-out) both;
+}
+
+.dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: -0.01em;
+}
+
+.dialog-subtitle {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin-top: 4px;
+}
+
+.dialog-actions {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.blocking-spinner {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(3px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  justify-content: center;
+  align-items: center;
+  z-index: 1300;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.blocking-spinner-text {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+// ---------------------------------------------------------------------------
+// Data table (shared by Repositories now; Tests / Scripts / Plans later)
+// ---------------------------------------------------------------------------
+.dt {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  overflow: clip;
+}
+
+.dt-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.dt-scroll {
+  overflow: auto;
+  max-height: var(--dt-max-height, none);
+}
+
+.dt-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
+  padding: 0 14px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  user-select: none;
+  transition: box-shadow var(--dur-2) ease, color var(--dur-1) ease;
+}
+
+.dt.stuck .dt-table thead th {
+  box-shadow: 0 10px 18px -10px rgba(0, 0, 0, 0.9);
+}
+
+.dt-table thead th.sortable {
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-1);
+  }
+}
+
+.dt-th-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dt-sort {
+  display: inline-flex;
+  font-size: 15px !important;
+  width: 15px !important;
+  height: 15px !important;
+  opacity: 0;
+  transform: rotate(0deg);
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) ease;
+}
+
+th.sortable:hover .dt-sort {
+  opacity: 0.5;
+}
+
+th.sorted {
+  color: var(--text-1) !important;
+
+  .dt-sort {
+    opacity: 1;
+    color: var(--accent);
+  }
+
+  &.desc .dt-sort {
+    transform: rotate(180deg);
+  }
+}
+
+.dt-table tbody td {
+  height: 46px;
+  padding: 0 14px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--dur-1) ease;
+}
+
+.dt-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.dt-row {
+  // Hover highlight sweep — a soft gradient that slides in from the left.
+  // (Row backgrounds, not pseudo-elements: those would become table cells.)
+  background-image: linear-gradient(90deg, var(--accent-soft) 0%, rgba(124, 139, 255, 0.04) 45%, transparent 100%);
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: background-size 480ms var(--ease-out), background-color var(--dur-2) ease;
+
+  // Accent edge: the shared left marker (same as the main nav), grows in on hover / selection.
+  td:first-child {
+    position: relative;
+    transition: color var(--dur-1) ease;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: var(--marker-inset);
+      bottom: var(--marker-inset);
+      width: var(--marker-width);
+      border-radius: var(--marker-radius);
+      background: var(--marker-color);
+      box-shadow: var(--marker-glow);
+      transform: scaleY(0);
+      opacity: 0;
+      transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) ease;
+    }
+  }
+
+  &:hover {
+    background-size: 100% 100%;
+
+    td:first-child::before {
+      transform: none;
+      opacity: 1;
+    }
+
+    td {
+      color: var(--text-1);
+    }
+  }
+
+  &.clickable {
+    cursor: pointer;
+  }
+
+  &.selected {
+    background-color: var(--accent-soft);
+
+    td:first-child::before {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+
+.dt-cell-strong {
+  color: var(--text-1) !important;
+  font-weight: 500;
+}
+
+.dt-cell-muted {
+  color: var(--text-3) !important;
+}
+
+.dt-cell-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dt-align-right {
+  text-align: right !important;
+}
+
+.dt-align-center {
+  text-align: center !important;
+}
+
+// Row-action buttons fade in on hover (always visible to keyboard focus)
+.dt-row-actions {
+  display: inline-flex;
+  gap: 4px;
+  opacity: 0.35;
+  transition: opacity var(--dur-2) ease;
+}
+
+.dt-row:hover .dt-row-actions,
+.dt-row-actions:focus-within {
+  opacity: 1;
+}
+
+.dt-empty {
+  padding: 56px 16px !important;
+  text-align: center;
+  color: var(--text-3) !important;
+  white-space: normal !important;
+
+  .mat-icon {
+    display: block;
+    margin: 0 auto 10px;
+    font-size: 28px;
+    width: 28px;
+    height: 28px;
+    opacity: 0.6;
+  }
+}
+
+.dt-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton shimmer
+// ---------------------------------------------------------------------------
+.skeleton {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 40%, #222 50%, var(--surface-3) 60%, var(--surface-2) 100%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+// ---------------------------------------------------------------------------
+// Tree view (Workspace: Repository ▸ Tests / Scripts ▸ folders ▸ items; Plans later)
+// ---------------------------------------------------------------------------
+.tree {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  user-select: none;
+}
+
+.tree-children {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+
+  // Indent guide
+  &::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: calc(var(--depth, 0) * 14px + 17px);
+    width: 1px;
+    background: var(--border);
+  }
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 calc(var(--depth, 0) * 14px + 8px);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-1);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+  }
+
+  &.selected {
+    background: var(--surface-3);
+    color: var(--text-1);
+    box-shadow: inset 0 0 0 1px var(--border);
+
+    // Same marker as the main nav: inset bar at the pane edge (tree scroller padding).
+    &::before {
+      content: '';
+      position: absolute;
+      left: calc(-1 * var(--tree-gutter, 6px));
+      top: var(--marker-inset);
+      bottom: var(--marker-inset);
+      width: var(--marker-width);
+      border-radius: var(--marker-radius);
+      background: var(--marker-color);
+      box-shadow: var(--marker-glow);
+      animation: marker-in var(--dur-3) var(--ease-out);
+    }
+
+    .tree-icon {
+      color: var(--accent);
+    }
+  }
+
+  &.muted {
+    color: var(--text-3);
+  }
+}
+
+.tree-chevron {
+  flex-shrink: 0;
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--text-3);
+  transition: transform var(--dur-2) var(--ease-out);
+
+  &.open {
+    transform: rotate(90deg);
+  }
+
+  &.hidden {
+    visibility: hidden;
+  }
+}
+
+.tree-icon {
+  flex-shrink: 0;
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--text-3);
+  transition: color var(--dur-1) ease;
+
+  &.test { color: var(--success); }
+  &.script { color: var(--warning); }
+  &.repo { color: var(--text-1); }
+}
+
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tree-meta {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+// ---------------------------------------------------------------------------
+// Code view (read-only, line-numbered) and code editor
+// ---------------------------------------------------------------------------
+.code-view {
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  counter-reset: line;
+}
+
+.code-line {
+  display: block;
+  padding: 0 14px 0 0;
+  white-space: pre;
+  color: var(--text-1);
+
+  &::before {
+    counter-increment: line;
+    content: counter(line);
+    display: inline-block;
+    width: 44px;
+    padding-right: 14px;
+    margin-right: 4px;
+    text-align: right;
+    color: var(--text-3);
+    opacity: 0.6;
+  }
+
+  // Thoth structured comments stand out from regular code.
+  &.marker {
+    color: var(--accent);
+    background: rgba(124, 139, 255, 0.06);
+  }
+
+  &.comment {
+    color: var(--text-3);
+  }
+}
+
+.code-editor {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+  outline: none;
+  caret-color: var(--accent);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease;
+
+  &:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gherkin keywords (sections + plans)
+// ---------------------------------------------------------------------------
+.kw-given { --kw: #3ecf8e; --kw-soft: rgba(62, 207, 142, 0.1); }
+.kw-when  { --kw: #7c8bff; --kw-soft: rgba(124, 139, 255, 0.1); }
+.kw-then  { --kw: #e5b454; --kw-soft: rgba(229, 180, 84, 0.1); }
+.kw-and,
+.kw-but   { --kw: #a1a1a1; --kw-soft: rgba(161, 161, 161, 0.08); }
+
+.kw-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 46px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid color-mix(in srgb, var(--kw, var(--text-2)) 40%, transparent);
+  background: var(--kw-soft, transparent);
+  color: var(--kw, var(--text-2));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.kw-select {
+  height: 24px;
+  padding: 0 22px 0 8px;
+  border: 1px solid color-mix(in srgb, var(--kw, var(--text-2)) 45%, transparent);
+  border-radius: var(--radius-xs);
+  background-color: var(--kw-soft, transparent);
+  color: var(--kw, var(--text-1));
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+  outline: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease;
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  option {
+    background: var(--surface-2);
+    color: var(--text-1);
+  }
+}
+
+.icon-btn.tiny {
+  width: 24px;
+  height: 24px;
+
+  .mat-icon {
+    font-size: 15px;
+    width: 15px;
+    height: 15px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tabs (Steps | Code | Plan)
+// ---------------------------------------------------------------------------
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-1) ease;
+
+  .mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform var(--dur-3) var(--ease-out);
+  }
+
+  &:hover {
+    color: var(--text-1);
+  }
+
+  &.active {
+    color: var(--text-1);
+
+    &::after {
+      transform: scaleX(1);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+    border-radius: var(--radius-sm);
+  }
+}
+
+.tab-badge {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+
+  &.live {
+    background: var(--accent-soft);
+    color: var(--accent);
+    animation: tab-ping 600ms var(--ease-out);
+  }
+
+  // Last test run result on a Run tab.
+  &.run-running { background: var(--accent-soft); color: var(--accent); animation: rec-pulse 1.6s infinite; }
+  &.run-passed { background: var(--success-soft); color: var(--success); animation: tick-pop var(--dur-3) var(--ease-out); }
+  &.run-failed,
+  &.run-error { background: var(--danger-soft); color: var(--danger); animation: tick-pop var(--dur-3) var(--ease-out); }
+}
+
+@keyframes tab-ping {
+  from { box-shadow: 0 0 0 0 var(--accent-ring); }
+  to { box-shadow: 0 0 0 6px rgba(124, 139, 255, 0); }
+}
+
+.tabs-spacer {
+  flex: 1;
+}
+
+.tab-panel {
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+
+// ---------------------------------------------------------------------------
+// Generic keyframes / motion utilities
+// ---------------------------------------------------------------------------
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes rec-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(242, 85, 90, 0.55); }
+  70% { box-shadow: 0 0 0 6px rgba(242, 85, 90, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(242, 85, 90, 0); }
+}
+
+.anim-rise {
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+
+.anim-fade {
+  animation: fade-in var(--dur-2) ease both;
+}
+
+// ---------------------------------------------------------------------------
+// Angular Material component tokens tuned to the black palette
+// ---------------------------------------------------------------------------
+html {
+  --mdc-circular-progress-active-indicator-color: var(--text-1);
+
+  --mdc-snackbar-container-color: var(--surface-3);
+  --mdc-snackbar-supporting-text-color: var(--text-1);
+  --mdc-snackbar-container-shape: var(--radius);
+  --mat-snack-bar-button-color: var(--accent);
+
+  --mat-select-panel-background-color: var(--surface-2);
+  --mat-option-selected-state-layer-color: var(--accent-soft);
+  --mat-option-hover-state-layer-color: var(--surface-3);
+  --mat-option-label-text-color: var(--text-1);
+  --mat-option-selected-state-label-text-color: var(--accent);
+
+  --mdc-outlined-text-field-outline-color: var(--border-strong);
+  --mdc-outlined-text-field-hover-outline-color: var(--border-focus);
+  --mdc-outlined-text-field-focus-outline-color: var(--accent);
+  --mdc-outlined-text-field-container-shape: var(--radius-sm);
+  --mdc-outlined-text-field-label-text-color: var(--text-2);
+  --mdc-outlined-text-field-focus-label-text-color: var(--accent);
+  --mdc-outlined-text-field-input-text-color: var(--text-1);
+  --mdc-outlined-text-field-caret-color: var(--accent);
+
+  --mat-tab-header-divider-color: var(--border);
+  --mat-tab-header-active-label-text-color: var(--text-1);
+  --mat-tab-header-active-focus-label-text-color: var(--text-1);
+  --mat-tab-header-active-hover-label-text-color: var(--text-1);
+  --mat-tab-header-inactive-label-text-color: var(--text-3);
+  --mdc-tab-indicator-active-indicator-color: var(--accent);
+  --mat-tab-header-active-ripple-color: transparent;
+  --mat-tab-header-inactive-ripple-color: transparent;
+
+  --mdc-dialog-container-color: var(--surface-1);
+  --mdc-dialog-container-shape: var(--radius-lg);
+}
+
+.mat-mdc-select-panel {
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-2) !important;
+}
+
+.mat-mdc-dialog-surface {
+  border: 1px solid var(--border-strong);
+}
+
+// ---------------------------------------------------------------------------
+// Reduced motion — keep state changes, drop movement.
+// (Angular animations are additionally disabled in AppComponent.)
+// ---------------------------------------------------------------------------
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

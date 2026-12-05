@@ -1,0 +1,35 @@
+<div class="lc card">
+  <div class="lc-head">
+    <mat-icon class="lc-icon">code</mat-icon>
+    <span class="lc-title">{{ title }}</span>
+    <span class="badge">Python</span>
+    @if (subtitle) {
+      <span class="lc-subtitle mono" [title]="subtitle">{{ subtitle }}</span>
+    }
+    <span class="lc-spacer"></span>
+    @if (lastChangeCount) {
+      <span class="lc-changes tabular" [attr.data-gen]="lines.length">{{ lastChangeCount }} {{ lastChangeCount === 1 ? 'line' : 'lines' }} changed</span>
+    }
+    <button type="button" class="btn btn-ghost lc-follow" [class.on]="follow" (click)="toggleFollow()"
+      [title]="follow ? 'Auto-scroll to the latest change is on' : 'Auto-scroll is off'">
+      <mat-icon>{{ follow ? 'my_location' : 'location_disabled' }}</mat-icon>Follow
+    </button>
+    <button type="button" class="icon-btn" [class.copied]="copied" (click)="copy()" [title]="copied ? 'Copied!' : 'Copy code'">
+      <mat-icon>{{ copied ? 'check' : 'content_copy' }}</mat-icon>
+    </button>
+  </div>
+  <div #scroller class="lc-scroll" [style.max-height]="maxHeight">
+    @if (lines.length) {
+      <div class="lc-code" role="textbox" aria-readonly="true" aria-label="Generated code">
+        @for (line of lines; track line.key; let i = $index) {
+          <div class="lc-line" [class.changed]="line.changed" [attr.data-line]="i">
+            <span class="lc-n tabular">{{ i + 1 }}</span>
+            <span class="lc-text">@for (tok of line.tokens; track $index) {<span [class]="'tk-' + tok.t">{{ tok.v }}</span>}</span>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="lc-empty">Nothing generated yet.</div>
+    }
+  </div>
+</div>

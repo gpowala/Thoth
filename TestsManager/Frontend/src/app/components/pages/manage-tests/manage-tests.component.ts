@@ -1,8 +1,5 @@
 import { Component } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatIconModule } from '@angular/material/icon';
 import { Repository } from '../../../models/repository';
 import { RepositoriesHttpService } from '../../../services/repositories-http-service';
@@ -10,7 +7,7 @@ import { RepositoriesHttpService } from '../../../services/repositories-http-ser
 @Component({
   selector: 'app-manage-tests',
   standalone: true,
-  imports: [MatTabsModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatIconModule],
+  imports: [MatTabsModule, MatIconModule],
   templateUrl: './manage-tests.component.html',
   styleUrl: './manage-tests.component.css'
 })

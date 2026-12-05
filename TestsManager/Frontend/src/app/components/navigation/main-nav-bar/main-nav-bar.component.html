@@ -1,72 +1,117 @@
-<nav class="nav" [class.collapsed]="!isExpanded">
-  <div class="nav-brand">
-    <div class="nav-brand-mark">
-      <mat-icon>bug_report</mat-icon>
-    </div>
+<nav class="nav" #nav [class.collapsed]="!isExpanded">
+  <span
+    class="nav-indicator"
+    aria-hidden="true"
+    [class.visible]="indicator.visible"
+    [class.ready]="indicator.ready"
+    [style.transform]="'translateY(' + indicator.top + 'px)'"
+    [style.height.px]="indicator.height"
+  ></span>
+
+  <div class="nav-brand" [class.compact]="!isExpanded">
     @if (isExpanded) {
-      <div class="nav-brand-text">
+      <div class="nav-brand-text nav-label">
         <span class="nav-brand-title">Thot</span>
         <span class="nav-brand-sub">Tests Manager</span>
       </div>
     }
   </div>
 
-  <div class="nav-scroll">
-    <div class="nav-items">
-      <a
-        [routerLink]="['/repositories']"
-        routerLinkActive="active"
-        class="nav-item"
-        [title]="isExpanded ? '' : 'Repositories'"
-      >
-        <mat-icon>folder_open</mat-icon>
-        @if (isExpanded) {
-          <span>Repositories</span>
+  <div class="nav-scroll" (scroll)="scheduleIndicatorUpdate()">
+    <!-- Repositories -->
+    <div class="nav-section nav-section-first">
+      @if (isExpanded) {
+        <div class="nav-section-head">
+          <span class="nav-section-title nav-label">
+            Repositories
+            @if (repositories.length) { <span class="nav-count tabular">{{ repositories.length }}</span> }
+          </span>
+          <a
+            [routerLink]="['/repositories']"
+            routerLinkActive="active"
+            class="nav-head-btn"
+            title="All repositories"
+            aria-label="Show all repositories"
+          >
+            <mat-icon>format_list_bulleted</mat-icon>
+          </a>
+        </div>
+      } @else {
+        <a
+          [routerLink]="['/repositories']"
+          routerLinkActive="active"
+          class="nav-item"
+          title="All repositories"
+        >
+          <mat-icon>format_list_bulleted</mat-icon>
+        </a>
+      }
+
+      @for (repo of repositories; track repo.id; let i = $index) {
+        <a
+          [routerLink]="['/repo', repo.id]"
+          routerLinkActive="active"
+          class="nav-item nav-repo"
+          [style.animation-delay.ms]="i * 30"
+          [title]="isExpanded ? repo.directory : repo.name"
+        >
+          <span class="nav-avatar" [style.--hue]="hue(repo.name)">{{ initials(repo.name) }}</span>
+          @if (isExpanded) {
+            <span class="nav-label nav-repo-name">{{ repo.name }}</span>
+          }
+        </a>
+      } @empty {
+        @if (isExpanded && reposLoaded) {
+          <a [routerLink]="['/repositories']" class="nav-empty nav-label">
+            <mat-icon>add</mat-icon>Add a repository
+          </a>
         }
-      </a>
+      }
+    </div>
+
+    <!-- Sessions -->
+    <div class="nav-section">
+      @if (isExpanded) {
+        <div class="nav-section-head">
+          <span class="nav-section-title nav-label">
+            Sessions
+            @if ((sessions$ | async)?.length; as count) { <span class="nav-count tabular">{{ count }}</span> }
+          </span>
+        </div>
+      } @else {
+        <div class="nav-divider"></div>
+      }
 
       <a
         [routerLink]="['/create-test']"
         routerLinkActive="active"
         [routerLinkActiveOptions]="{ exact: true }"
-        class="nav-item"
+        class="nav-item nav-record"
         [title]="isExpanded ? '' : 'Record new test'"
       >
-        <mat-icon>radio_button_checked</mat-icon>
+        <span class="rec-glyph" aria-hidden="true"></span>
         @if (isExpanded) {
-          <span>Record new test</span>
+          <span class="nav-label">Record new test</span>
         }
       </a>
-    </div>
 
-    @if ((sessions$ | async); as sessions) {
-      @if (sessions.length > 0) {
-        <div class="nav-section">
+      @for (session of (sessions$ | async) ?? []; track session.guid) {
+        <a
+          [routerLink]="['/create-test', session.guid]"
+          routerLinkActive="active"
+          class="nav-item nav-session"
+          [title]="isExpanded ? '' : session.name + ' — ' + sessionStateLabel(session)"
+        >
+          <span class="session-dot-wrap"><span class="session-dot" [ngClass]="sessionState(session)"></span></span>
           @if (isExpanded) {
-            <div class="nav-section-title">Sessions</div>
-          } @else {
-            <div class="nav-divider"></div>
+            <span class="nav-session-body nav-label">
+              <span class="nav-session-name">{{ session.name }}</span>
+              <span class="nav-session-state">{{ sessionStateLabel(session) }}</span>
+            </span>
           }
-
-          @for (session of sessions; track session.guid) {
-            <a
-              [routerLink]="['/create-test', session.guid]"
-              routerLinkActive="active"
-              class="nav-item nav-session"
-              [title]="isExpanded ? '' : session.name + ' — ' + sessionStateLabel(session)"
-            >
-              <span class="session-dot" [ngClass]="sessionState(session)"></span>
-              @if (isExpanded) {
-                <span class="nav-session-body">
-                  <span class="nav-session-name">{{ session.name }}</span>
-                  <span class="nav-session-state">{{ sessionStateLabel(session) }}</span>
-                </span>
-              }
-            </a>
-          }
-        </div>
+        </a>
       }
-    }
+    </div>
   </div>
 
   <div class="nav-bottom">
@@ -78,18 +123,20 @@
     >
       <mat-icon>settings</mat-icon>
       @if (isExpanded) {
-        <span>Configuration</span>
+        <span class="nav-label">Configuration</span>
       }
     </a>
-  </div>
 
-  <div class="nav-footer">
     <button
-      class="nav-toggle"
+      class="nav-item nav-toggle"
       (click)="toggleNavBar()"
-      [title]="isExpanded ? 'Collapse' : 'Expand'"
+      [title]="isExpanded ? 'Collapse sidebar' : 'Expand sidebar'"
+      [attr.aria-expanded]="isExpanded"
     >
-      <mat-icon>{{ isExpanded ? 'chevron_left' : 'chevron_right' }}</mat-icon>
+      <mat-icon class="nav-toggle-icon">chevron_left</mat-icon>
+      @if (isExpanded) {
+        <span class="nav-label">Collapse</span>
+      }
     </button>
   </div>
 </nav>

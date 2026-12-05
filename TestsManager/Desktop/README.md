@@ -8,6 +8,7 @@ remain independently runnable/deployable (see `../dev.bat` for development).
 Desktop (Electron main process)
  ├─ spawns  resources/node/node.exe  backend/dist/server.js   (separate process, same runtime as enterprise)
  │            env: PORT=<free port, from 3000>  THOTH_DATA_DIR=%APPDATA%\Thoth Tests Manager
+ │                 THOTH_PYTHON_DIR=resources/python (install.bat, thoth_visual.py, ...)
  │            readiness: polls GET /health
  └─ window   app://thoth/  -> Frontend/dist/.../browser  (SPA fallback to index.html)
               app://thoth/config.json is generated: { "backendApiBaseUrl": "http://localhost:<port>" }
@@ -45,3 +46,19 @@ npm run dist           :: build:all + NSIS installer and portable .exe in releas
 - **Data & logs**: `%APPDATA%\Thoth Tests Manager\` (`config.json`, `thoth_tests_manager.sqlite`,
   `repositories\`, `logs\backend.log`, `logs\smoke-test.log`).
 - `THOTH_BACKEND_PORT` changes the first port tried (default `3000`).
+
+## Python test environment
+
+- **Bundled**: `../python` is copied to `resources/python` (`install.bat`, `run-test.bat`, `requirements.txt`,
+  `thoth_visual.py`, conftest/pytest.ini templates). The backend gets its location via `THOTH_PYTHON_DIR`.
+- **Installer** (`installer/installer.nsh`, electron-builder `nsis.include`): after installing the files it checks
+  for Python 3.9+ (`py -3`, then `python`).
+  - **Python missing:** it shows a warning and offers python.org. The install still succeeds.
+  - **Python found:** it runs `resources\python\install.bat`, which creates `%LOCALAPPDATA%\Thoth\venv`
+    (or `THOTH_VENV`) with playwright, opencv-python, numpy, pytest and Chromium.
+    If that fails, you get a warning only.
+  - Silent installs (`/S`) skip the prompts.
+  - Uninstalling leaves the venv in place.
+- **Startup**: the app checks `GET /python/status`. If the environment isn't ready, it offers to open
+  **Configuration > Python environment**, where **Install / repair** runs `install.bat` and streams its output.
+  Choose "Don't remind me" to stop this check: it writes `python-check-dismissed` to the data folder.

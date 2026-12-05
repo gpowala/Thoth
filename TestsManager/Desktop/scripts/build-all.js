@@ -3,6 +3,7 @@
 //   2. Frontend -> Frontend/dist/...       (npm run build)
 //   3. Backend production node_modules     (staging/backend)
 //   4. Portable node.exe                   (resources/node)
+//   5. Check the Python resources          (../python -> resources/python: install.bat, thoth_visual.py, ...)
 // Packaging itself is done by electron-builder (see "pack"/"dist" scripts).
 const fs = require('fs');
 const path = require('path');
@@ -19,5 +20,12 @@ buildProject(paths.backendDir);
 buildProject(paths.frontendDir);
 run(process.execPath, [path.join(__dirname, 'prepare-backend.js')], paths.desktopDir);
 run(process.execPath, [path.join(__dirname, 'prepare-node.js')], paths.desktopDir);
+
+const pythonDir = path.resolve(paths.desktopDir, '..', 'python');
+const missing = ['install.bat', 'run-test.bat', 'requirements.txt', 'thoth_visual.py', 'thoth_conftest.py', 'thoth_pytest.ini']
+    .filter(name => !fs.existsSync(path.join(pythonDir, name)));
+if (missing.length) {
+    throw new Error(`Python resources missing in ${pythonDir}: ${missing.join(', ')}`);
+}
 
 console.log('\nAll desktop inputs are built.');

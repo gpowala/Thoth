@@ -1,0 +1,200 @@
+<div class="container">
+  @if (loading && !structure) {
+    <div class="te-loading">
+      <span class="skeleton" style="width: 30%"></span>
+      <span class="skeleton" style="width: 60%"></span>
+      <span class="skeleton" style="width: 45%"></span>
+    </div>
+  } @else if (error && !structure) {
+    <div class="empty-state">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ error }}</span>
+      <button class="btn btn-ghost" (click)="done()">Back to the test</button>
+    </div>
+  } @else {
+    <div class="recording">
+      <div class="recording-toolbar">
+        <div class="recording-heading">
+          <div class="recording-title">{{ testTitle }}</div>
+          <div class="te-mode"><mat-icon>edit</mat-icon>Editing</div>
+          <span class="badge tabular">{{ stepCount }} {{ stepCount === 1 ? 'step' : 'steps' }}</span>
+          <span class="badge target-badge" [title]="'thot/' + path">
+            <mat-icon>inventory_2</mat-icon>{{ repoName || 'Repository' }}<span class="target-folder">/ {{ path }}</span>
+          </span>
+        </div>
+        <div class="toolbar-actions">
+          <app-save-indicator [state]="saveState" [reloadable]="true" (overwrite)="overwrite()" (reload)="reload()" (retry)="saveNow()"></app-save-indicator>
+          <button class="btn btn-secondary" (click)="runTest()" [disabled]="runStatus === 'running'" title="Save, then run this test with pytest">
+            <mat-icon>play_arrow</mat-icon>
+            Run
+          </button>
+          <button class="btn btn-primary" (click)="done()" title="Save pending edits and return to the test view">
+            <mat-icon>check</mat-icon>
+            Done
+          </button>
+        </div>
+      </div>
+
+      <div class="tabs record-tabs" role="tablist">
+        <button type="button" role="tab" class="tab" [class.active]="activeTab === 'steps'" [attr.aria-selected]="activeTab === 'steps'" (click)="setTab('steps')">
+          <mat-icon>view_module</mat-icon>Steps <span class="tab-badge">{{ items.length }}</span>
+        </button>
+        <button type="button" role="tab" class="tab" [class.active]="activeTab === 'code'" [attr.aria-selected]="activeTab === 'code'" (click)="setTab('code')">
+          <mat-icon>code</mat-icon>Code
+          @if (dirty) { <span class="tab-badge live">edited</span> }
+        </button>
+        <button type="button" role="tab" class="tab" [class.active]="activeTab === 'plan'" [attr.aria-selected]="activeTab === 'plan'" (click)="setTab('plan')">
+          <mat-icon>event_note</mat-icon>Plan
+          @if (plan) { <span class="tab-badge">{{ planAssigned() }}/{{ planStepCount() }}</span> }
+        </button>
+        <button type="button" role="tab" class="tab" [class.active]="activeTab === 'run'" [attr.aria-selected]="activeTab === 'run'" (click)="setTab('run')">
+          <mat-icon>play_circle</mat-icon>Run
+          @if (runStatus) { <span [class]="'tab-badge run-badge run-' + runStatus">{{ runStatus }}</span> }
+        </button>
+      </div>
+
+      @if (activeTab === 'code') {
+        <div class="tab-panel">
+          <app-live-code [code]="script" [title]="dirty ? 'Test script (unsaved edits)' : 'Test script'" [subtitle]="'thot/' + path"></app-live-code>
+        </div>
+      }
+
+      @if (activeTab === 'plan') {
+        <div class="tab-panel">
+          <app-plan-status [plan]="plan" [planPath]="planPath" [sections]="sections" [order]="order" (openPlan)="openPlan()" (showStep)="setTab('steps')"></app-plan-status>
+        </div>
+      }
+
+      <div class="tab-panel" [hidden]="activeTab !== 'run'">
+        <app-test-run [repositoryId]="repoId" [path]="path" [prepare]="prepareRun" (statusChange)="runStatus = $event"></app-test-run>
+      </div>
+
+      <div class="tab-panel steps-panel" [hidden]="activeTab !== 'steps'">
+        <div class="te-bar">
+          <div class="filter-bar" role="tablist">
+            @for (f of stepFilters; track f.id) {
+              <button type="button" class="filter-button" role="tab" [class.active]="stepFilter === f.id" [attr.aria-selected]="stepFilter === f.id"
+                (click)="setFilter(f.id)">
+                {{ f.label }}
+                <span class="filter-count tabular">{{ filterCount(f.id) }}</span>
+              </button>
+            }
+          </div>
+          <span class="te-hint">Reorder with <mat-icon>chevron_left</mat-icon><mat-icon>chevron_right</mat-icon>, edit code with <mat-icon>edit</mat-icon>, add steps with <mat-icon>add_circle</mat-icon>. Changes save automatically.</span>
+        </div>
+
+        <app-flow class="flow">
+          <app-sectioned-steps class="steps-sectioned"
+            [items]="sectionedItems"
+            [sections]="sections"
+            [plan]="plan"
+            [plans]="plans"
+            [planPath]="planPath"
+            [plansAvailable]="true"
+            [filter]="stepFilter"
+            [itemTemplate]="stepCard"
+            (sectionsChange)="onSections($event)"
+            (planPathChange)="onPlanPath($event)"
+          ></app-sectioned-steps>
+          @if (!items.length) {
+            <div class="empty-state">
+              <mat-icon>layers_clear</mat-icon>
+              <span>This test has no steps left. Use Done to go back, or record a new test.</span>
+            </div>
+          }
+        </app-flow>
+
+        <ng-template #stepCard let-entry>
+          @let item = entry.item;
+          <div class="step-card te-card"
+            [ngClass]="item.kind !== 'step' ? ['insert-card', 'insert-' + item.kind] : []"
+            [class.te-new]="!!item.insert"
+            [class.te-editing]="editingKey === item.key"
+            [@cardEnter]="{ value: '', params: { delay: 0 } }">
+            <button type="button" class="add-step-button left" (click)="openPicker('before', item, $event)" title="Add step before">
+              <mat-icon>add</mat-icon>
+            </button>
+            <button type="button" class="add-step-button right" (click)="openPicker('after', item, $event)" title="Add step after">
+              <mat-icon>add</mat-icon>
+            </button>
+
+            <div class="step-header">
+              <div class="step-title">
+                @if (item.kind === 'step') {
+                  <span class="step-number">{{ item.n ?? '·' }}</span>
+                } @else {
+                  <span class="step-number insert-glyph"><mat-icon>{{ item.kind === 'script' ? 'terminal' : item.kind === 'snippet' ? 'code' : 'notes' }}</mat-icon></span>
+                }
+                <span class="te-title-text">{{ title(item) }}</span>
+                @if (item.kind !== 'step') {
+                  <span class="modality-badge insert-badge">{{ item.kind }}</span>
+                } @else if (item.codeChanged) {
+                  <span class="modality-badge te-edited">edited</span>
+                }
+                @if (item.insert) { <span class="modality-badge te-unsaved" title="Not saved yet">new</span> }
+              </div>
+              <div class="te-tools">
+                <button type="button" class="icon-btn borderless" (click)="move(item, -1, $event)" [disabled]="isFirst(item)" title="Move earlier"><mat-icon>chevron_left</mat-icon></button>
+                <button type="button" class="icon-btn borderless" (click)="move(item, 1, $event)" [disabled]="isLast(item)" title="Move later"><mat-icon>chevron_right</mat-icon></button>
+                @if (item.kind !== 'script') {
+                  <button type="button" class="icon-btn borderless" (click)="startEdit(item, $event)" title="Edit code"><mat-icon>edit</mat-icon></button>
+                }
+                <button type="button" class="icon-btn borderless danger" (click)="remove(item, $event)" title="Remove"><mat-icon>delete_outline</mat-icon></button>
+              </div>
+            </div>
+
+            <div class="step-content">
+              @if (editingKey === item.key) {
+                <div class="te-editor" (click)="$event.stopPropagation()">
+                  <textarea #codeArea class="te-code-input" spellcheck="false" [rows]="Math.min(14, Math.max(4, editBuffer.split('\n').length + 1))"
+                    [(ngModel)]="editBuffer" (keydown)="onEditorKeydown($event, item, codeArea)" aria-label="Step code"></textarea>
+                  <div class="te-editor-actions">
+                    <span class="te-editor-hint">Python · Ctrl+Enter to apply · Esc to cancel</span>
+                    <button type="button" class="btn btn-ghost" (click)="cancelEdit($event)">Cancel</button>
+                    <button type="button" class="btn btn-primary" (click)="applyEdit(item, $event)">Apply</button>
+                  </div>
+                </div>
+              } @else {
+                <div class="step-body">
+                  @if (item.kind === 'script') {
+                    <p class="step-description insert-path mono" [title]="item.ref">{{ item.ref }}</p>
+                  } @else if (item.kind === 'step') {
+                    @if (summary(item); as text) {
+                      <p class="step-description" [class.nav-url]="item.type === 'navigation'" [title]="text">{{ text }}</p>
+                    }
+                    @if (item.images?.length) {
+                      <div class="screenshots-grid">
+                        @for (img of item.images; track img) {
+                          <div class="screenshot">
+                            <img [src]="imageUrl(img)" [alt]="imageLabel(img)" loading="lazy">
+                            <div class="screenshot-label" [class.label-medium]="imageLabel(img) === 'Expected'" [class.label-focused]="imageLabel(img) === 'Target'">{{ imageLabel(img) }}</div>
+                          </div>
+                        }
+                      </div>
+                    }
+                    <pre class="te-code" [title]="item.code.join('\n')">{{ item.code.join('\n') }}</pre>
+                  } @else {
+                    <pre class="insert-code">{{ item.code.join('\n') || 'pass' }}</pre>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </ng-template>
+      </div>
+    </div>
+
+    @if (picker) {
+      <app-step-insert-picker
+        [repositoryId]="repoId"
+        [repositoryName]="repoName"
+        [side]="picker.side"
+        [anchorLabel]="picker.anchorLabel"
+        [busy]="picker.busy"
+        [error]="picker.error"
+        (submitted)="submitInsert($event)"
+        (cancelled)="closePicker()"
+      ></app-step-insert-picker>
+    }
+  }
+</div>

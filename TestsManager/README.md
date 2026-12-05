@@ -27,6 +27,7 @@ Frontend (browser) ── HTTP (backendApiBaseUrl) ──► Backend (PORT, defa
   unless `THOTH_NODE_VERSION` is set (see [Desktop/README.md](Desktop/README.md)).
 - **Git** on `PATH`: the backend uses it to clone and inspect test repositories.
 - Windows for the desktop app and `dev.bat`. Backend and Frontend are cross-platform.
+- **Python 3.9+** (optional, to run recorded tests locally). See [Running recorded tests](#running-recorded-tests-python).
 
 ---
 
@@ -157,3 +158,71 @@ that points at that port.
 
 See [Desktop/README.md](Desktop/README.md) for details: the portable Node.js options, environment
 variables (`THOTH_NODE`, `THOTH_NODE_VERSION`, `THOTH_BACKEND_PORT`) and the full contract with Backend and Frontend.
+
+---
+
+## Running recorded tests (Python)
+
+Recorded tests are plain Python files (`thot/tests/<folder>/<name>.py`) that use Playwright plus
+`thot/lib/thoth_visual.py` for visual element location (OpenCV). They run on your machine with `pytest`
+or standalone with `python <test>.py`. The files are in [`python/`](python):
+
+| File | Purpose |
+|------|---------|
+| `install.bat` | Sets up the Python environment. Idempotent, so re-run it to repair |
+| `run-test.bat` | Runs a test file or a folder with that environment (`pytest -v`) |
+| `requirements.txt` | `playwright`, `opencv-python`, `numpy`, `pytest` |
+| `thoth_visual.py` | Visual runtime, copied into each repository as `thot/lib/thoth_visual.py` |
+| `thoth_conftest.py`, `thoth_pytest.ini` | Copied as `thot/conftest.py` (the `page` fixture) and `thot/pytest.ini` |
+| `tests/` | Unit tests for `thoth_visual` (synthetic images) |
+
+**Install** (needs Python 3.9+ from [python.org](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked):
+
+```bat
+python\install.bat               :: venv in %LOCALAPPDATA%\Thoth\venv
+python\install.bat D:\envs\thoth :: or a custom location (or set THOTH_VENV)
+```
+
+`install.bat` does the following:
+
+1. Finds Python 3.9+, trying `py -3` first and then `python`.
+2. Creates the venv.
+3. Runs `pip install -r requirements.txt`.
+4. Runs `python -m playwright install chromium`.
+
+It exits with code `2` if Python is missing, `3` if the venv fails, `4` if pip fails and `5` if the browser install fails.
+The backend and `run-test.bat` use the same venv location: `THOTH_VENV`, or `%LOCALAPPDATA%\Thoth\venv` by default.
+You can also install, repair and check the environment from the app: **Configuration > Python environment**.
+
+**Run**
+
+```bat
+python\run-test.bat C:\repos\my-app\thot\tests\checkout\pay.py   :: one test
+python\run-test.bat C:\repos\my-app\thot\tests                    :: all tests
+set THOTH_HEADED=1 & python\run-test.bat <test>                   :: show the browser
+```
+
+In the app, use **Run** in the record view (it saves first) or in a test's detail view (Tests > Run tab).
+The output streams live and the run ends as passed or failed.
+
+**Visual matching:**
+
+- Matching is grayscale and multi-scale. It accounts for the recording vs. playback device pixel ratio.
+- The search starts near the recorded click position and then widens to the whole page.
+- If that fails, it tries edge (Canny) matching and then ORB feature matching.
+- It keeps retrying until a timeout.
+
+When a match or visual assertion fails, `*-expected.png`, `*-actual.png`, `*-diff.png` and
+`*-heatmap.png` are written to `thoth-results/<test>/` next to the test. That folder is git-ignored, and the app
+shows those images below the run output. Settings for pytest runs:
+
+- `THOTH_VIEWPORT` (default `1280x800`)
+- `THOTH_DPR`
+- `THOTH_BROWSER`
+- `THOTH_SLOWMO`
+
+Python unit tests: `%LOCALAPPDATA%\Thoth\venv\Scripts\python -m pytest python\tests`.
+
+The desktop installer bundles `python\` and checks for Python. If Python is found, it runs `install.bat`.
+If not, it shows a warning with a link to python.org. The app is still installed in both cases
+(see [Desktop/README.md](Desktop/README.md)).

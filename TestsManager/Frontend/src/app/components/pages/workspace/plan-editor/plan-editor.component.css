@@ -1,0 +1,304 @@
+.pe {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pe-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+}
+
+.pe-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 760px;
+}
+
+.pe-feature {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pe-description {
+  min-height: 56px;
+}
+
+.pe-scenarios {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pe-scenario {
+  padding: 4px 6px 6px;
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+
+.pe-scenario-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.pe-kind {
+  width: 150px;
+  height: 28px;
+  font-size: 12.5px;
+}
+
+.pe-scenario-name {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.pe-scenario-name:hover {
+  border-color: var(--border);
+}
+
+.pe-scenario-name:focus {
+  border-color: var(--accent);
+  background: var(--bg-sunken);
+}
+
+.pe-steps {
+  display: flex;
+  flex-direction: column;
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+}
+
+.pe-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  transition: background-color var(--dur-1) ease;
+}
+
+.pe-step::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--kw);
+  opacity: 0;
+  transition: opacity var(--dur-2) ease;
+}
+
+.pe-step:hover,
+.pe-step:focus-within {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pe-step:focus-within::before {
+  opacity: 1;
+}
+
+.pe-handle {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+  cursor: grab;
+  opacity: 0.4;
+  transition: opacity var(--dur-1) ease;
+}
+
+.pe-step:hover .pe-handle {
+  opacity: 1;
+}
+
+.pe-step .kw-select {
+  width: 72px;
+}
+
+.pe-step-text {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.pe-step-text:hover {
+  border-color: var(--border);
+}
+
+.pe-step-text:focus {
+  border-color: var(--border-strong);
+  background: var(--bg-sunken);
+}
+
+.pe-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 10.5px;
+}
+
+.pe-usage mat-icon {
+  font-size: 12px;
+  width: 12px;
+  height: 12px;
+}
+
+.pe-unused {
+  padding: 0 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.pe-id {
+  min-width: 26px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.pe-step-remove {
+  opacity: 0;
+  transition: opacity var(--dur-2) ease;
+}
+
+.pe-step:hover .pe-step-remove,
+.pe-step:focus-within .pe-step-remove {
+  opacity: 1;
+}
+
+.pe-steps-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.pe-add-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.pe-add-step:hover {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pe-add-step mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.pe-add-scenario {
+  align-self: flex-start;
+}
+
+.pe-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.pe-error mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.pe-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-base);
+}
+
+.pe-spacer {
+  flex: 1;
+}
+
+.pe-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* CDK drag-drop */
+.cdk-drag-preview {
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-2);
+}
+
+.pe-step-placeholder {
+  height: 36px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+.cdk-drag-animating {
+  transition: transform 240ms var(--ease-out);
+}
+
+.pe-steps.cdk-drop-list-dragging .pe-step:not(.cdk-drag-placeholder) {
+  transition: transform 240ms var(--ease-out);
+}

@@ -1,0 +1,103 @@
+:host { display: block; }
+
+.tr { display: flex; flex-direction: column; gap: 12px; }
+
+.tr-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-run { min-width: 118px; }
+.tr-spacer { flex: 1; }
+.tr-spinner {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.25); border-top-color: currentColor;
+  animation: tr-spin 0.7s linear infinite;
+}
+
+.tr-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); cursor: pointer; user-select: none; }
+.tr-check input { position: absolute; opacity: 0; pointer-events: none; }
+.tr-box {
+  display: inline-grid; place-items: center; width: 16px; height: 16px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-xs); background: var(--surface-1);
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+.tr-box mat-icon { font-size: 13px; width: 13px; height: 13px; color: var(--accent-contrast); transform: scale(0); transition: transform var(--dur-2) var(--ease-out); }
+.tr-check input:checked + .tr-box { background: var(--accent); border-color: var(--accent); }
+.tr-check input:checked + .tr-box mat-icon { transform: scale(1); }
+.tr-check input:focus-visible + .tr-box { box-shadow: 0 0 0 3px var(--accent-ring); }
+
+.tr-env {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: 12px; color: var(--text-2); text-decoration: none; white-space: nowrap;
+}
+.tr-env mat-icon { font-size: 15px; width: 15px; height: 15px; }
+.tr-env.ok { color: var(--success); border-color: rgba(62, 207, 142, 0.3); }
+.tr-env.warn { color: var(--warning); border-color: rgba(229, 180, 84, 0.35); background: var(--warning-soft); }
+a.tr-env.warn:hover { border-color: var(--warning); }
+.tr-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+.tr-note, .tr-error {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius);
+  border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); background: var(--surface-1);
+}
+.tr-note mat-icon, .tr-error mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.tr-error { color: var(--danger); border-color: rgba(242, 85, 90, 0.4); background: var(--danger-soft); }
+
+.tr-empty {
+  display: flex; gap: 14px; align-items: flex-start; padding: 22px 20px;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-1);
+}
+.tr-empty > mat-icon { color: var(--text-3); }
+.tr-empty-title { font-size: 13.5px; font-weight: 600; color: var(--text-1); }
+.tr-empty-hint { margin-top: 4px; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+.tr-empty-hint code { font-size: 11.5px; color: var(--text-1); }
+
+.tr-artifacts { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
+.tr-artifacts-head {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px;
+  border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 600; color: var(--text-1);
+}
+.tr-artifacts-head mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--danger); }
+.tr-artifacts-path { margin-left: auto; font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; padding: 12px; }
+.tr-thumb {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-sunken); color: var(--text-2); font: inherit; text-align: left; cursor: zoom-in;
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+  transition: border-color var(--dur-2) ease, transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) ease;
+}
+.tr-thumb:hover { border-color: var(--border-focus); transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.tr-thumb:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.tr-thumb-img {
+  display: grid; place-items: center; height: 110px; border-radius: var(--radius-xs); overflow: hidden;
+  background: repeating-conic-gradient(#141414 0% 25%, #0c0c0c 0% 50%) 50% / 12px 12px;
+}
+.tr-thumb-img img { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: pixelated; }
+.tr-thumb-label { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 10.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.tr-kind {
+  flex: none; padding: 1px 6px; border-radius: var(--radius-pill); font-family: var(--font); font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-3); color: var(--text-2);
+}
+.tr-diff .tr-kind, .tr-heatmap .tr-kind { background: var(--danger-soft); color: var(--danger); }
+.tr-expected .tr-kind { background: var(--success-soft); color: var(--success); }
+.tr-actual .tr-kind { background: var(--accent-soft); color: var(--accent); }
+
+.tr-lightbox {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 32px;
+  background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(4px); cursor: zoom-out; animation: fade-in var(--dur-2) ease;
+}
+.tr-lightbox figure {
+  margin: 0; max-width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 8px; cursor: default;
+  padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-1); box-shadow: var(--shadow-3);
+  animation: dialog-in var(--dur-3) var(--ease-out);
+}
+.tr-lightbox img { max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; border-radius: var(--radius-sm);
+  background: repeating-conic-gradient(#141414 0% 25%, #0c0c0c 0% 50%) 50% / 14px 14px; }
+.tr-lightbox figcaption { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.tr-lightbox figcaption .btn { margin-left: auto; }
+
+@keyframes tr-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-thumb, .tr-lightbox, .tr-lightbox figure { animation: none; }
+  .tr-thumb:hover { transform: none; }
+}

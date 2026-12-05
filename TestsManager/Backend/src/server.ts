@@ -9,6 +9,27 @@ import { parseTargetMeta } from './recording/events/target-meta';
 import { initDatabase, getRepository, getDefaultDatabasePath } from './database/context';
 import { getConfig, setConfig } from './utils/app-config';
 import { resolveDataPath } from './utils/data-dir';
+import { RepositoryScanner, ThotLayout, ensureThotLayout } from './thoth/repository-scanner';
+import { JobManager } from './python/jobs';
+import { pythonStatus, resolveArtifact, startInstall, startTestRun } from './python/python-service';
+import {
+    WorkspaceError,
+    createFolder,
+    createPlanFile,
+    createScript,
+    deleteItem,
+    moveItem,
+    readPlanFile,
+    readTestStructure,
+    resolveTestImage,
+    previewTestStructure,
+    readWorkspaceFile,
+    resolveWorkspacePath,
+    sanitizeFolder,
+    savePlanFile,
+    saveTestStructure,
+    updateScript
+} from './thoth/workspace-service';
 const simpleGit = require('simple-git');
 const fs = require('fs');
 const path = require('path');
@@ -113,9 +134,80 @@ const listDirectoryEntries = async (directoryPath: string): Promise<DirectoryLis
     };
 };
 
-app.get('/recording/session/create', (req: Request, res: Response) => {
-    const session = recordingService.createSession();
-    res.json({ guid: session.id, url: session.getConnectionString() });
+app.get('/recording/session/create', async (req: Request, res: Response) => {
+    const repositoryId = Number(req.query.repositoryId);
+    let folder = '';
+    let repositoryDir: string | undefined;
+    try {
+        folder = sanitizeFolder(req.query.folder as string | undefined);
+        if (Number.isFinite(repositoryId) && repositoryId > 0) {
+            repositoryDir = (await layoutFor(repositoryId)).repoDir;
+        }
+    } catch (error: any) {
+        return sendError(res, error);
+    }
+    const session = recordingService.createSession({
+        repositoryId: repositoryDir ? repositoryId : undefined,
+        repositoryDir,
+        folder,
+        testName: (req.query.testName as string | undefined)?.trim() || undefined,
+        description: (req.query.description as string | undefined)?.trim() || undefined
+    });
+    res.json({ guid: session.id, url: session.getConnectionString(), binding: session.binding });
+});
+
+// Live generated code + auto-save state of a session, pushed as Server-Sent Events:
+//   event: code     { version, script, generatedAt, save }
+//   event: save     { status, path, savedAt, message }
+//   event: changed  {}  (model changed — clients may refresh events/inserts/sections)
+app.get('/recording/session/live', (req: Request, res: Response) => {
+    const guid = req.query.guid as string;
+    const session = recordingService.getSession(guid);
+    const live = recordingService.getLiveCode(guid);
+    if (!session || !live) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'Access-Control-Allow-Origin': '*'
+    });
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send('code', live.snapshot());
+
+    const onCode = (snapshot: unknown) => send('code', snapshot);
+    const onSave = (state: unknown) => send('save', state);
+    const onChanged = () => send('changed', {});
+    live.on('code', onCode);
+    live.on('save', onSave);
+    session.on('changed', onChanged);
+    const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+
+    req.on('close', () => {
+        clearInterval(keepAlive);
+        live.off('code', onCode);
+        live.off('save', onSave);
+        session.off('changed', onChanged);
+    });
+});
+
+app.get('/recording/session/code', (req: Request, res: Response) => {
+    const live = recordingService.getLiveCode(req.query.guid as string);
+    if (!live) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    res.json(live.snapshot());
+});
+
+// Explicit save (also used to overwrite after a conflict with force=true).
+app.post('/recording/session/save', (req: Request, res: Response) => {
+    const { guid, force } = req.body ?? {};
+    const live = recordingService.getLiveCode(guid);
+    if (!live) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    res.json(live.saveNow(!!force));
 });
 
 app.get('/recording/session/destroy', (req: Request, res: Response) => {
@@ -164,7 +256,86 @@ app.get('/recording/session/update', (req: Request, res: Response) => {
     const newEvents = events.length >= nextEventIdNumber ? events.slice(nextEventIdNumber) : [];
     
     console.log(`Session ${guid} is ${isActive ? 'active' : 'inactive'} with ${newEvents.length} new events`);
-    res.json({ isActive: isActive, events: newEvents });
+    const session = recordingService.getSession(guid as string);
+    // Poll fallback for the live code (SSE is preferred): included only when the client's version is stale.
+    const live = recordingService.getLiveCode(guid as string)?.snapshot();
+    const code = live && String(live.version) !== String(req.query.codeVersion ?? '') ? live : undefined;
+    res.json({
+        isActive: isActive,
+        events: newEvents,
+        inserts: session?.inserts ?? [],
+        insertsVersion: session?.insertsVersion ?? 0,
+        sections: session?.sections ?? [],
+        planPath: session?.planPath ?? null,
+        structureVersion: session?.structureVersion ?? 0,
+        code,
+        save: live?.save
+    });
+});
+
+// Sections (Gherkin-like groups of recorded steps) and the plan the recording is bound to.
+app.put('/recording/session/structure', async (req: Request, res: Response) => {
+    const { guid, sections, planPath } = req.body ?? {};
+    const session = recordingService.getSession(guid);
+    if (!session) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    try {
+        let plan: string | null = null;
+        if (planPath) {
+            if (!session.binding.repositoryId) {
+                return res.status(400).json({ error: 'Session is not bound to a repository.' });
+            }
+            const layout = await layoutFor(session.binding.repositoryId);
+            plan = readPlanFile(layout, planPath).path;
+        }
+        recordingService.setStructure(guid, sections, plan);
+        res.status(200).json({ sections: session.sections, planPath: session.planPath, structureVersion: session.structureVersion });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+// Scripts / inline snippets inserted before or after recorded steps.
+app.post('/recording/session/inserts', async (req: Request, res: Response) => {
+    const { guid, ...request } = req.body ?? {};
+    const session = recordingService.getSession(guid);
+    if (!session) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    if (request.kind !== 'script' && request.kind !== 'snippet') {
+        return res.status(400).json({ error: 'kind must be "script" or "snippet".' });
+    }
+    if (request.side !== 'before' && request.side !== 'after') {
+        return res.status(400).json({ error: 'side must be "before" or "after".' });
+    }
+    try {
+        if (request.kind === 'script') {
+            if (!session.binding.repositoryId) {
+                return res.status(400).json({ error: 'Session is not bound to a repository.' });
+            }
+            const layout = await layoutFor(session.binding.repositoryId);
+            const target = resolveWorkspacePath(layout, request.scriptPath, ['scripts']);
+            if (!fs.existsSync(target.abs)) {
+                return res.status(404).json({ error: 'Script not found.' });
+            }
+            request.scriptPath = target.rel;
+        }
+        const insert = recordingService.addInsert(guid, request);
+        res.status(201).json({ insert, inserts: session.inserts, insertsVersion: session.insertsVersion });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.delete('/recording/session/inserts', (req: Request, res: Response) => {
+    const { guid, id } = req.query;
+    const session = recordingService.getSession(guid as string);
+    if (!session) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
+    recordingService.removeInsert(guid as string, id as string);
+    res.status(200).json({ inserts: session.inserts, insertsVersion: session.insertsVersion });
 });
 
 const storage = multer.memoryStorage();
@@ -312,14 +483,17 @@ app.post('/recording/events/navigation', upload.single('view'), async (req: Requ
     }
 });
 
-app.get('/recording/session/generate', (req: Request, res: Response) => {
-    const { guid, testName } = req.query;
+app.get('/recording/session/generate', async (req: Request, res: Response) => {
+    const { guid, force } = req.query;
+    const session = recordingService.getSession(guid as string);
+    if (!session) {
+        return res.status(404).json({ error: 'Session not found.' });
+    }
     try {
-        const { script, bundlePath } = recordingService.generateProject(guid as string, testName as string | undefined);
-        res.status(200).json({ script, bundlePath });
+        res.status(200).json(recordingService.generateProject(guid as string, { force: force === 'true' }));
     } catch (error) {
         console.error('Error generating script:', error);
-        res.status(500).json({ error: 'Failed to generate script.' });
+        sendError(res, error, 'Failed to generate script.');
     }
 });
 
@@ -361,33 +535,11 @@ const cloneGitRepository = async (repository: any) => {
 
 const initializeThotRepository = async (repository: any) => {
     try {
-        const thotDirectory = path.join(repository.directory, 'thot');
-
-        const scriptsDirectory = path.join(thotDirectory, 'scripts');
-        const testsDirectory = path.join(thotDirectory, 'tests');
-        const environmentsDirectory = path.join(thotDirectory, 'environments');
-
-        const testsFile = path.join(thotDirectory, 'tests.thot');
-        const testsFileContent = '{"scriptsDir": "scripts", "testsDir": "tests", "environmentsDir": "environments"}';
-
-        if (!fs.existsSync(thotDirectory)) {
-            fs.mkdirSync(thotDirectory, { recursive: true });
-
-            fs.writeFileSync(testsFile, testsFileContent);
-            
-            fs.mkdirSync(scriptsDirectory, { recursive: true });
-            fs.mkdirSync(testsDirectory, { recursive: true });
-            fs.mkdirSync(environmentsDirectory, { recursive: true });
-
-            console.log('Tests environment created successfully.');
-        } else {
-            console.log('Tests environment already exists, skipping creation.');
-        }
+        ensureThotLayout(repository.directory);
     } catch (error) {
         console.error('Error initializing repository:', error);
         throw error;
     }
-
 }
 
 app.get('/repository', async (req: Request, res: Response) => {
@@ -601,6 +753,284 @@ app.get('/filesystem/list', async (req: Request, res: Response) => {
     } catch (error) {
         console.error('Error listing directories:', error);
         res.status(400).json({ error: 'Failed to list directories.' });
+    }
+});
+
+// ---------------------------------------------------------------------------
+// Workspace: thot/ folder of registered repositories (files are the source of truth)
+// ---------------------------------------------------------------------------
+
+async function layoutFor(repositoryId: number | string): Promise<ThotLayout> {
+    const repository: any = await getRepository().findByPk(repositoryId as any);
+    if (!repository) {
+        throw new WorkspaceError('Repository not found.', 404);
+    }
+    if (!fs.existsSync(repository.directory)) {
+        throw new WorkspaceError(`Repository directory does not exist: ${repository.directory}`, 404);
+    }
+    return ensureThotLayout(repository.directory);
+}
+
+function sendError(res: Response, error: unknown, fallback = 'Unexpected error.') {
+    if (error instanceof WorkspaceError) {
+        return res.status(error.status).json({ error: error.message });
+    }
+    console.error(error);
+    return res.status(500).json({ error: (error as Error)?.message || fallback });
+}
+
+const repositoryInfo = (repository: any) => ({ id: repository.id, name: repository.name, directory: repository.directory });
+
+const scanRepository = (repository: any) => {
+    try {
+        if (!fs.existsSync(repository.directory)) {
+            return { repository: repositoryInfo(repository), error: `Directory not found: ${repository.directory}` };
+        }
+        return { repository: repositoryInfo(repository), ...new RepositoryScanner(repository.directory).scan() };
+    } catch (error) {
+        return { repository: repositoryInfo(repository), error: (error as Error).message };
+    }
+};
+
+// All registered repositories with their tests/scripts/plans trees (rescanned per request).
+app.get('/workspace', async (req: Request, res: Response) => {
+    try {
+        const repositories = await getRepository().findAll();
+        res.status(200).json(repositories.map(scanRepository));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/workspace/tree', async (req: Request, res: Response) => {
+    try {
+        const repository = await getRepository().findByPk(req.query.repositoryId as string);
+        if (!repository) {
+            return res.status(404).json({ error: 'Repository not found.' });
+        }
+        res.status(200).json(scanRepository(repository));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/workspace/file', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.status(200).json(readWorkspaceFile(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/workspace/script', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, folder, name, description, body } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        const created = createScript(layout, { folder, name, description, body });
+        res.status(201).json(readWorkspaceFile(layout, created));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.put('/workspace/script', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: scriptPath, name, description, body } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        const updated = updateScript(layout, scriptPath, { name, description, body });
+        res.status(200).json(readWorkspaceFile(layout, updated));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/workspace/folder', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: folderPath } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(201).json({ path: createFolder(layout, folderPath) });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/workspace/move', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, from, to } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(200).json({ path: moveItem(layout, from, to) });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.delete('/workspace/item', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        deleteItem(layout, req.query.path as string);
+        res.status(200).json({ deleted: req.query.path });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/workspace/plan', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.status(200).json(readPlanFile(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/workspace/plan', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, folder, name, description } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(201).json(readPlanFile(layout, createPlanFile(layout, { folder, name, description })));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.put('/workspace/plan', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: planPath, plan, modifiedAt } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(200).json(savePlanFile(layout, planPath, plan, modifiedAt));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+// Sections + plan binding of an existing test, read from / written back to its # thoth: comments.
+// Re-rendered script for unsaved section/plan edits (live Code tab of a reopened test).
+app.post('/workspace/test/structure/preview', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: testPath, plan, sections, items } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(200).json({ script: previewTestStructure(layout, testPath, { plan: plan ?? null, sections: Array.isArray(sections) ? sections : [], items: Array.isArray(items) ? items : undefined }) });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/workspace/test/structure', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.status(200).json(readTestStructure(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.put('/workspace/test/structure', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: testPath, plan, sections, items, modifiedAt } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(200).json(saveTestStructure(layout, testPath, { plan: plan ?? null, sections: Array.isArray(sections) ? sections : [], items: Array.isArray(items) ? items : undefined, modifiedAt }));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+// Baseline images of a test (edit mode step cards).
+app.get('/workspace/test/image', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(resolveTestImage(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+// ---------------------------------------------------------------------------
+// Python environment + test runs (streamed jobs)
+// ---------------------------------------------------------------------------
+
+const jobs = new JobManager();
+
+app.get('/python/status', async (req: Request, res: Response) => {
+    try {
+        res.status(200).json(await pythonStatus());
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/python/install', (req: Request, res: Response) => {
+    try {
+        res.status(202).json(startInstall(jobs).summary());
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.post('/tests/run', async (req: Request, res: Response) => {
+    try {
+        const { repositoryId, path: testPath, headed } = req.body ?? {};
+        const layout = await layoutFor(repositoryId);
+        res.status(202).json(startTestRun(jobs, layout, testPath, { headed: !!headed }).summary());
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/jobs/:id', (req: Request, res: Response) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    res.status(200).json({ ...job.summary(), lines: job.lines });
+});
+
+app.post('/jobs/:id/cancel', (req: Request, res: Response) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    job.cancel();
+    res.status(200).json(job.summary());
+});
+
+// SSE: replays the output so far, then streams `line` events and a final `done`.
+app.get('/jobs/:id/stream', (req: Request, res: Response) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'Access-Control-Allow-Origin': '*'
+    });
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send('start', job.summary());
+    job.lines.forEach(line => send('line', line));
+    if (job.status !== 'running') {
+        send('done', job.summary());
+        return res.end();
+    }
+    const onLine = (line: string) => send('line', line);
+    const onDone = (summary: unknown) => {
+        send('done', summary);
+        res.end();
+    };
+    job.on('line', onLine);
+    job.once('done', onDone);
+    const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+    req.on('close', () => {
+        clearInterval(keepAlive);
+        job.off('line', onLine);
+        job.off('done', onDone);
+    });
+});
+
+// Failure images (thoth-results) of a test run.
+app.get('/workspace/artifact', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(resolveArtifact(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
     }
 });
 

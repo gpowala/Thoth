@@ -1,0 +1,79 @@
+<div class="dialog-overlay" (click)="cancelled.emit()">
+  <div class="dialog-card picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle" (click)="$event.stopPropagation()">
+    <div class="dialog-title" id="pickerTitle">Insert step {{ side }}</div>
+    <div class="dialog-subtitle">{{ side === 'before' ? 'Runs right before' : 'Runs right after' }} <strong>{{ anchorLabel }}</strong>.</div>
+
+    <div class="picker-tabs" role="tablist">
+      <span class="picker-tab-indicator" [class.right]="tab === 'snippet'"></span>
+      <button type="button" role="tab" class="picker-tab" [class.active]="tab === 'script'" [attr.aria-selected]="tab === 'script'"
+        [disabled]="!repositoryId" (click)="setTab('script')" [title]="repositoryId ? '' : 'Bind the session to a repository to use its scripts'">
+        <mat-icon>terminal</mat-icon>Repository script
+      </button>
+      <button type="button" role="tab" class="picker-tab" [class.active]="tab === 'snippet'" [attr.aria-selected]="tab === 'snippet'"
+        (click)="setTab('snippet')">
+        <mat-icon>code</mat-icon>Inline Python
+      </button>
+    </div>
+
+    @if (tab === 'script') {
+      <div class="picker-body">
+        <div class="picker-search">
+          <mat-icon>search</mat-icon>
+          <input type="text" [(ngModel)]="query" placeholder="Search scripts in {{ repositoryName || 'repository' }}" aria-label="Search scripts">
+        </div>
+        <div class="picker-list" role="listbox">
+          @if (loadingScripts) {
+            @for (s of [1, 2, 3]; track s) {
+              <div class="picker-skeleton"><span class="skeleton" [style.width.%]="30 + s * 15"></span></div>
+            }
+          } @else if (loadError) {
+            <div class="picker-empty danger">{{ loadError }}</div>
+          } @else {
+            @for (script of filteredScripts; track script.path; let i = $index) {
+              <button type="button" role="option" class="picker-item" [style.animation-delay.ms]="i * 25"
+                [class.selected]="selectedPath === script.path" [attr.aria-selected]="selectedPath === script.path"
+                (click)="selectedPath = script.path" (dblclick)="selectedPath = script.path; submit()">
+                <mat-icon class="picker-item-icon">{{ selectedPath === script.path ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
+                <span class="picker-item-body">
+                  <span class="picker-item-title">{{ script.title }}</span>
+                  <span class="picker-item-sub">{{ script.description || script.path }}</span>
+                </span>
+                @if (script.folder) {
+                  <span class="badge">{{ script.folder }}</span>
+                }
+              </button>
+            } @empty {
+              <div class="picker-empty">{{ query ? 'No scripts match.' : 'This repository has no scripts yet — add one under Scripts.' }}</div>
+            }
+          }
+        </div>
+        <span class="field-hint">Inserted by reference: <code># thoth:script ref=…</code> + <code>run_script(page, …)</code>.</span>
+      </div>
+    } @else {
+      <div class="picker-body">
+        <div class="field">
+          <label for="snippetLabel">Label <span class="field-optional">optional</span></label>
+          <input id="snippetLabel" class="input" [(ngModel)]="snippetLabel" placeholder="e.g. Wait for dashboard">
+        </div>
+        <div class="field">
+          <label for="snippetCode">Python</label>
+          <textarea #codeArea id="snippetCode" class="code-editor snippet-editor" spellcheck="false" rows="8"
+            [(ngModel)]="snippetCode" (keydown)="onCodeKeydown($event, codeArea)"
+            placeholder="page.wait_for_timeout(500)"></textarea>
+          <span class="field-hint"><code>page</code> is in scope. Wrapped in <code># thoth:snippet begin/end</code>. <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> inserts.</span>
+        </div>
+      </div>
+    }
+
+    @if (error) {
+      <div class="picker-error"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+    }
+
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" (click)="cancelled.emit()" [disabled]="busy">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="submit()" [disabled]="!canSubmit">
+        <mat-icon>add</mat-icon>{{ busy ? 'Inserting…' : 'Insert ' + side }}
+      </button>
+    </div>
+  </div>
+</div>

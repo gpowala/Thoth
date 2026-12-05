@@ -12,10 +12,22 @@ import { ScrollEvent } from './events/scroll-event';
 import { InputEvent, InputControlType, KeyStroke } from './events/input-event';
 import { NavigationEvent, NavigationType } from './events/navigation-event';
 import { TargetMeta } from './events/target-meta';
+import { StepInsert } from './step-inserts';
+import { SessionSection } from './playwright-codegen';
 
 // How long to wait after the last keystroke before finalizing a typing group
 // into a single step. Any non-keypress event also flushes the group immediately.
 const KEYPRESS_FLUSH_MS = 1200;
+
+export interface SessionBinding {
+    repositoryId?: number;
+    /** Local checkout of the bound repository (resolved when the session is created). */
+    repositoryDir?: string;
+    /** Target folder inside thot/tests (posix, may be empty). */
+    folder?: string;
+    testName?: string;
+    description?: string;
+}
 
 export class RecordingSession extends EventEmitter {
     public id: string;
@@ -24,6 +36,19 @@ export class RecordingSession extends EventEmitter {
     public recordedEvents: IEvent[];
 
     public sessionDirectory: string;
+
+    /** Repository/test this recording belongs to (chosen on the Record setup page). */
+    public binding: SessionBinding = {};
+    /** Scripts/snippets inserted between recorded steps (see step-inserts.ts). */
+    public inserts: StepInsert[] = [];
+    /** Bumped on every insert change so pollers can detect updates cheaply. */
+    public insertsVersion = 0;
+    /** Sections over recorded events and the bound plan (Phase 3). */
+    public sections: SessionSection[] = [];
+    public planPath: string | null = null;
+    public structureVersion = 0;
+    /** Creation time, used as the test's stable `recorded` header value. */
+    public readonly createdAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
     private httpContext: HttpContext;
 
@@ -61,6 +86,7 @@ export class RecordingSession extends EventEmitter {
         this.isRecording = true;
 
         console.log(`Session ${this.id} started, session directory created: ${this.sessionDirectory}.`);
+        this.emit('changed');
     }
 
     public stop(): void {
@@ -69,15 +95,23 @@ export class RecordingSession extends EventEmitter {
         this.flushPendingKeypress();
 
         console.log(`Session ${this.id} stopped.`);
+        this.emit('changed');
     }
 
     public resume(): void {
         if (!this.isRecording) {
             this.isRecording = true;
             console.log(`Session ${this.id} resumed.`);
+            this.emit('changed');
         } else {
             console.log(`Session ${this.id} already active, no resume needed.`);
         }
+    }
+
+    /** Appends a recorded event and notifies listeners (live code, SSE clients). */
+    private pushEvent(event: IEvent): void {
+        this.recordedEvents.push(event);
+        this.emit('changed');
     }
 
     public isActive(): boolean {
@@ -115,7 +149,7 @@ export class RecordingSession extends EventEmitter {
 
             console.log(`Successfully saved click event to ${fullClickViewFilepath} and ${minTrimmedClickViewFilepath} and ${maxTrimmedClickViewFilepath}`);
 
-            this.recordedEvents.push(new ClickEvent(this.tsOf(clientTime), x, y, fullClickViewFilepath, minTrimmedClickViewFilepath, maxTrimmedClickViewFilepath, clickViewStream.toString('base64'), focusedImage.toString('base64'), croppedImage.toString('base64'), target));
+            this.pushEvent(new ClickEvent(this.tsOf(clientTime), x, y, fullClickViewFilepath, minTrimmedClickViewFilepath, maxTrimmedClickViewFilepath, clickViewStream.toString('base64'), focusedImage.toString('base64'), croppedImage.toString('base64'), target));
         } catch (error) {
             console.error('Error in registerClickEvent:', error);
             throw error;
@@ -146,7 +180,7 @@ export class RecordingSession extends EventEmitter {
             await sharp(areaSelectViewStream).toFile(fullViewFilepath);
             await sharp(regionImage).toFile(areaSelectViewFilepath);
 
-            this.recordedEvents.push(new AreaSelectEvent(
+            this.pushEvent(new AreaSelectEvent(
                 this.tsOf(clientTime),
                 top, bottom, left, right,
                 areaSelectViewFilepath,
@@ -166,7 +200,7 @@ export class RecordingSession extends EventEmitter {
         this.flushPendingKeypress();
         try {
             const view = await this.saveFullView('scroll', viewStream);
-            this.recordedEvents.push(new ScrollEvent(this.tsOf(clientTime), x, y, view.filepath, view.base64, target));
+            this.pushEvent(new ScrollEvent(this.tsOf(clientTime), x, y, view.filepath, view.base64, target));
         } catch (error) {
             console.error('Error in registerScrollEvent:', error);
             throw error;
@@ -181,7 +215,7 @@ export class RecordingSession extends EventEmitter {
             const streamed = this.takeBufferedInputKeys(target);
             const runKeys = streamed.length ? streamed : keys;
             const view = await this.saveFullView('input', viewStream);
-            this.recordedEvents.push(new InputEvent(this.tsOf(clientTime), controlType, value, checked, view.filepath, view.base64, target, selectedText, runKeys));
+            this.pushEvent(new InputEvent(this.tsOf(clientTime), controlType, value, checked, view.filepath, view.base64, target, selectedText, runKeys));
         } catch (error) {
             console.error('Error in registerInputEvent:', error);
             throw error;
@@ -192,7 +226,7 @@ export class RecordingSession extends EventEmitter {
         this.flushPendingKeypress();
         try {
             const view = await this.saveFullView('navigation', viewStream);
-            this.recordedEvents.push(new NavigationEvent(this.tsOf(clientTime), url, navType, view.filepath, view.base64));
+            this.pushEvent(new NavigationEvent(this.tsOf(clientTime), url, navType, view.filepath, view.base64));
         } catch (error) {
             console.error('Error in registerNavigationEvent:', error);
             throw error;
@@ -262,7 +296,7 @@ export class RecordingSession extends EventEmitter {
             if (this.isActionKey(key)) {
                 // Named action key (Enter/Tab/Escape/arrows/...) — a discrete step.
                 this.flushPendingKeypress();
-                this.recordedEvents.push(new KeypressEvent(this.tsOf(clientTime), `[${key}]`));
+                this.pushEvent(new KeypressEvent(this.tsOf(clientTime), `[${key}]`));
                 return;
             }
 
@@ -305,7 +339,7 @@ export class RecordingSession extends EventEmitter {
             const keys = this.pendingKeypress.kind === 'backspace'
                 ? `[Backspace ×${this.pendingKeypress.count}]`
                 : this.pendingKeypress.text;
-            this.recordedEvents.push(new KeypressEvent(this.pendingKeypress.timestamp, keys));
+            this.pushEvent(new KeypressEvent(this.pendingKeypress.timestamp, keys));
             this.pendingKeypress = null;
         }
     }

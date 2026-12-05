@@ -1,0 +1,77 @@
+<div class="dt" [class.stuck]="stuck" [style.--dt-max-height]="maxHeight">
+  <div #sentinel class="dt-sentinel" aria-hidden="true"></div>
+  <div [class.dt-scroll]="!!maxHeight" (scroll)="onScroll($event)">
+    <table class="dt-table" [attr.aria-busy]="loading">
+      <thead>
+        <tr>
+          @for (col of columns; track col.key) {
+            <th
+              [style.width]="col.width"
+              [ngClass]="alignClass(col)"
+              [class.sortable]="col.sortable"
+              [class.sorted]="col.sortable && sortKey === col.key"
+              [class.desc]="sortKey === col.key && sortDir === 'desc'"
+              [attr.aria-sort]="ariaSort(col)"
+              [attr.tabindex]="col.sortable ? 0 : null"
+              (click)="toggleSort(col)"
+              (keydown.enter)="toggleSort(col)"
+              (keydown.space)="$event.preventDefault(); toggleSort(col)"
+            >
+              <span class="dt-th-inner">
+                {{ col.label }}
+                @if (col.sortable) {
+                  <mat-icon class="dt-sort">arrow_upward</mat-icon>
+                }
+              </span>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @if (loading && viewRows.length === 0) {
+          @for (s of skeleton; track s) {
+            <tr class="dt-skeleton-row">
+              @for (col of columns; track col.key; let ci = $index) {
+                <td><span class="skeleton" [style.width]="skeletonWidth(s, ci)"></span></td>
+              }
+            </tr>
+          }
+        } @else {
+          @for (row of viewRows; track rowKey(row); let ri = $index) {
+            <tr
+              class="dt-row"
+              [@tableRow]="{ value: '', params: { delay: rowDelay(ri) } }"
+              [class.clickable]="rowClickable"
+              [class.selected]="selectedKey !== null && rowKey(row) === selectedKey"
+              (click)="onRowClick(row)"
+            >
+              @for (col of columns; track col.key) {
+                <td [ngClass]="[col.cellClass ?? '', alignClass(col)]">
+                  @if (templateFor(col.key); as tpl) {
+                    <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row, index: ri }"></ng-container>
+                  } @else {
+                    {{ cellValue(row, col) }}
+                  }
+                </td>
+              }
+            </tr>
+          } @empty {
+            <tr>
+              <td class="dt-empty anim-fade" [attr.colspan]="columns.length">
+                <mat-icon>{{ emptyIcon }}</mat-icon>
+                <div>{{ emptyText }}</div>
+                <ng-content select="[dtEmpty]"></ng-content>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (itemLabel && !loading && viewRows.length > 0) {
+    <div class="dt-footer">
+      <span>{{ viewRows.length }} {{ itemLabel }}</span>
+      <ng-content select="[dtFooter]"></ng-content>
+    </div>
+  }
+</div>

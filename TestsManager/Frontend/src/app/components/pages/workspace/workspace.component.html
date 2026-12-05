@@ -1,0 +1,433 @@
+<div class="ws">
+  <!-- Repository pane: search + Tests / Scripts / Plans tree -->
+  <aside class="ws-pane" [@contentSwap]="repoId" aria-label="Repository contents">
+    <div class="ws-search" [class.active]="query">
+      <mat-icon>search</mat-icon>
+      <input #searchInput class="ws-search-input" type="text" [(ngModel)]="query" (keydown)="onSearchKeydown($event)"
+        placeholder="Search tests, scripts, plans" aria-label="Search the repository" spellcheck="false">
+      @if (query) {
+        <span class="ws-search-count tabular" @fadeRise>{{ totalMatches }}</span>
+        <button class="icon-btn borderless ws-search-clear" (click)="query = ''; searchInput.focus()" title="Clear (Esc)"><mat-icon>close</mat-icon></button>
+      } @else {
+        <kbd class="ws-kbd" title="Press / to search">/</kbd>
+      }
+    </div>
+
+    <div class="ws-tree-scroll">
+      @if (loading && !repo) {
+        @for (s of [1, 2, 3, 4, 5, 6]; track s) {
+          <div class="ws-tree-skeleton" [style.padding-left.px]="8 + (s % 3) * 14">
+            <span class="skeleton" [style.width.%]="40 + s * 8"></span>
+          </div>
+        }
+      } @else if (loadError) {
+        <div class="ws-tree-empty"><mat-icon>error_outline</mat-icon><span>{{ loadError }}</span></div>
+      } @else if (repo?.error) {
+        <div class="ws-tree-empty"><mat-icon>error_outline</mat-icon><span>{{ repo!.error }}</span></div>
+      } @else if (repo) {
+        @if (query && visibleSections.length === 0) {
+          <div class="ws-tree-empty" @fadeRise>
+            <mat-icon>search_off</mat-icon>
+            <span>No matches for “{{ query }}”.</span>
+            <button class="btn btn-ghost" (click)="query = ''">Clear search</button>
+          </div>
+        }
+        <div class="tree" role="tree">
+          @for (sec of visibleSections; track sec) {
+            @if (sectionNode(repo, sec); as root) {
+              <div class="tree-section">
+                <div class="tree-section-head">
+                  <button class="tree-row tree-section-row" role="treeitem" style="--depth: 0"
+                    [class.selected]="isSelected(repo.repository.id, root)"
+                    [attr.aria-expanded]="isOpen(sectionKey(repo.repository.id, sec))"
+                    (click)="toggle(sectionKey(repo.repository.id, sec)); select(repo.repository.id, root, sec)">
+                    <mat-icon class="tree-chevron" [class.open]="isOpen(sectionKey(repo.repository.id, sec))">chevron_right</mat-icon>
+                    <mat-icon class="tree-icon" [class.test]="sec === 'tests'" [class.script]="sec === 'scripts'" [class.plan]="sec === 'plans'">{{ meta[sec].icon }}</mat-icon>
+                    <span class="tree-label tree-section-label">{{ meta[sec].title }}</span>
+                    <span class="tree-meta">{{ query ? matchCount(root) : count(root, meta[sec].item) }}</span>
+                  </button>
+                  @if (sec === 'tests') {
+                    <button class="icon-btn borderless tree-add" (click)="recordInFolder()" title="Record a test"><span class="rec-dot"></span></button>
+                  } @else if (sec === 'scripts') {
+                    <button class="icon-btn borderless tree-add" (click)="openDialog('new-script', 'scripts')" title="New script"><mat-icon>add</mat-icon></button>
+                  } @else {
+                    <button class="icon-btn borderless tree-add" (click)="openDialog('new-plan', 'plans')" title="New plan"><mat-icon>add</mat-icon></button>
+                  }
+                </div>
+                @if (isOpen(sectionKey(repo.repository.id, sec))) {
+                  <div class="tree-children" style="--depth: 0" @expandCollapse>
+                    <ng-container *ngTemplateOutlet="nodes; context: { $implicit: root.children, repoId: repo.repository.id, section: sec, depth: 1 }"></ng-container>
+                    @if (!root.children?.length) {
+                      <div class="tree-row muted tree-placeholder" style="--depth: 1">
+                        <mat-icon class="tree-chevron hidden">chevron_right</mat-icon>
+                        {{ meta[sec].empty }}
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+
+      <ng-template #nodes let-items let-repoId="repoId" let-section="section" let-depth="depth">
+        @for (node of items; track node.path) {
+          <button class="tree-row" role="treeitem" [style.--depth]="depth"
+            [class.selected]="isSelected(repoId, node)"
+            [class.muted]="node.type === 'file'"
+            [attr.aria-expanded]="node.type === 'folder' ? isOpen(nodeKey(repoId, node)) : null"
+            [title]="node.path"
+            (click)="onRowClick(repoId, node, section)">
+            <mat-icon class="tree-chevron" [class.open]="isOpen(nodeKey(repoId, node))" [class.hidden]="node.type !== 'folder'">chevron_right</mat-icon>
+            <mat-icon class="tree-icon" [class.test]="node.type === 'test'" [class.script]="node.type === 'script'" [class.plan]="node.type === 'plan'">
+              {{ nodeIcon(node, isOpen(nodeKey(repoId, node))) }}
+            </mat-icon>
+            <span class="tree-label">@for (p of parts(node.title || node.name); track $index) {@if (p.m) {<mark class="tree-hit">{{ p.t }}</mark>} @else {<ng-container>{{ p.t }}</ng-container>}}</span>
+            @if (node.type === 'test') {
+              @if (node.sections) {
+                <mat-icon class="tree-flag" title="Has sections">segment</mat-icon>
+              }
+              <span class="tree-meta">{{ node.steps?.length ?? 0 }}</span>
+            } @else if (node.type === 'plan') {
+              <span class="tree-meta">{{ node.stepCount ?? 0 }}</span>
+            } @else if (node.type === 'script' && node.usedBy?.length) {
+              <span class="tree-meta">×{{ node.usedBy.length }}</span>
+            }
+          </button>
+          @if (node.type === 'folder' && isOpen(nodeKey(repoId, node))) {
+            <div class="tree-children" [style.--depth]="depth" @expandCollapse>
+              <ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children, repoId: repoId, section: section, depth: depth + 1 }"></ng-container>
+            </div>
+          }
+        }
+      </ng-template>
+    </div>
+  </aside>
+
+  <!-- Main: repository header + selected item -->
+  <div class="ws-main">
+    <div class="ws-header">
+      <div class="ws-crumbs">
+        <button class="ws-crumb ws-crumb-repo" (click)="clearSelection()" [disabled]="!selection" title="Repository overview">
+          <mat-icon>inventory_2</mat-icon>{{ repo?.repository?.name ?? (loading ? '…' : 'Repository') }}
+        </button>
+        @if (selection?.node; as node) {
+          @for (seg of node.path.split('/'); track $index; let last = $last) {
+            <mat-icon class="ws-crumb-sep">chevron_right</mat-icon>
+            <span class="ws-crumb" [class.current]="last">{{ last ? (node.title || seg) : seg }}</span>
+          }
+        }
+      </div>
+      <div class="ws-actions">
+        <button class="icon-btn" (click)="load()" title="Rescan repository" [class.spinning]="loading">
+          <mat-icon>refresh</mat-icon>
+        </button>
+        <button class="btn btn-ghost" (click)="openDialog('new-folder')" [disabled]="!repo || !!repo.error">
+          <mat-icon>create_new_folder</mat-icon>
+          New folder
+        </button>
+        <button class="btn btn-primary" (click)="recordInFolder()" [disabled]="!repo || !!repo.error">
+          <span class="rec-dot"></span>
+          Record test
+        </button>
+      </div>
+    </div>
+
+    <section class="ws-detail" [@contentSwap]="selectionKey">
+      @if (loadError) {
+        <div class="empty-state ws-empty">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ loadError }}</span>
+        </div>
+      } @else if (!selection || !selection.node) {
+        <!-- Repository overview -->
+        @if (repo) {
+          <div class="detail-head">
+            <div class="detail-kicker"><mat-icon>inventory_2</mat-icon>Repository</div>
+            <div class="detail-title">{{ repo.repository.name }}</div>
+            <div class="detail-path mono">{{ repo.thotDir || repo.repository.directory }}</div>
+          </div>
+          @if (repo.error) {
+            <div class="notice danger"><mat-icon>error_outline</mat-icon>{{ repo.error }}</div>
+          } @else {
+            <div class="stat-grid">
+              <button class="stat card" (click)="openPath(repo.repository.id, repo.tests!.path)">
+                <span class="stat-value tabular">{{ count(repo.tests, 'test') }}</span>
+                <span class="stat-label">Tests</span>
+              </button>
+              <button class="stat card" (click)="openPath(repo.repository.id, repo.scripts!.path)">
+                <span class="stat-value tabular">{{ count(repo.scripts, 'script') }}</span>
+                <span class="stat-label">Scripts</span>
+              </button>
+              <button class="stat card" (click)="openPath(repo.repository.id, repo.plans!.path)">
+                <span class="stat-value tabular">{{ count(repo.plans, 'plan') }}</span>
+                <span class="stat-label">Plans</span>
+              </button>
+            </div>
+            <p class="ws-hint">Pick a test, script or plan in the tree — press <kbd class="ws-kbd">/</kbd> to search.</p>
+          }
+        } @else {
+          <div class="ws-detail-skeleton"><span class="skeleton" style="width: 30%"></span><span class="skeleton" style="width: 55%"></span></div>
+        }
+      } @else if (selection.node.type === 'folder') {
+        <!-- Folder -->
+        <div class="detail-head">
+          <div class="detail-kicker"><mat-icon>folder_open</mat-icon>{{ meta[selection.section!].folder }}</div>
+          <div class="detail-title">{{ selection.node.name }}</div>
+          <div class="detail-path mono">{{ selection.node.path }}</div>
+          <div class="detail-actions">
+            @if (selection.section === 'scripts') {
+              <button class="btn btn-secondary" (click)="openDialog('new-script', 'scripts')"><mat-icon>add</mat-icon>New script</button>
+            } @else if (selection.section === 'plans') {
+              <button class="btn btn-secondary" (click)="openDialog('new-plan', 'plans')"><mat-icon>add</mat-icon>New plan</button>
+            } @else {
+              <button class="btn btn-secondary" (click)="recordInFolder()"><span class="rec-dot"></span>Record here</button>
+            }
+            <button class="btn btn-ghost" (click)="openDialog('new-folder', selection.section!)"><mat-icon>create_new_folder</mat-icon>New folder</button>
+            @if (selection.node.path.includes('/')) {
+              <button class="btn btn-ghost" (click)="openDialog('move', selection.section!, selection.node)"><mat-icon>drive_file_move</mat-icon>Rename / move</button>
+              <button class="btn btn-danger" (click)="openDialog('delete', selection.section!, selection.node)"><mat-icon>delete_outline</mat-icon>Delete</button>
+            }
+          </div>
+        </div>
+        <app-data-table
+          [columns]="folderColumns"
+          [rows]="selection.node.children ?? []"
+          [trackBy]="trackNode"
+          [rowClickable]="true"
+          itemLabel="items"
+          emptyIcon="folder_open"
+          emptyText="This folder is empty."
+          (rowClick)="onRowClick(selection.repoId, $event, selection.section!)"
+        >
+          <ng-template dtCell="name" let-node>
+            <span class="cell-node">
+              <mat-icon class="tree-icon" [class.test]="node.type === 'test'" [class.script]="node.type === 'script'" [class.plan]="node.type === 'plan'">{{ nodeIcon(node, false) }}</mat-icon>
+              {{ node.title || node.name }}
+            </span>
+          </ng-template>
+          <ng-template dtCell="modifiedAt" let-node>
+            {{ node.modifiedAt ? (node.modifiedAt | date: 'MMM d, y, HH:mm') : '' }}
+          </ng-template>
+        </app-data-table>
+      } @else if (selection.node.type === 'test') {
+        <!-- Test -->
+        @let test = selection.node;
+        <div class="detail-head">
+          <div class="detail-kicker test"><mat-icon>fact_check</mat-icon>Recorded test</div>
+          <div class="detail-title">{{ test.title }}</div>
+          <div class="detail-path mono">
+            {{ test.path }}
+            <button class="icon-btn borderless tiny" (click)="copy(test.path)" title="Copy path"><mat-icon>content_copy</mat-icon></button>
+          </div>
+          @if (test.description) {
+            <p class="detail-description">{{ test.description }}</p>
+          }
+          <div class="detail-badges">
+            <span class="badge tabular"><mat-icon>format_list_numbered</mat-icon>{{ test.steps?.length ?? 0 }} steps</span>
+            <span class="badge tabular"><mat-icon>image</mat-icon>{{ test.baselines ?? 0 }} baselines</span>
+            @if (test.scriptRefs?.length) {
+              <span class="badge tabular"><mat-icon>terminal</mat-icon>{{ test.scriptRefs!.length }} scripts</span>
+            }
+            @if (test.snippets) {
+              <span class="badge tabular"><mat-icon>code</mat-icon>{{ test.snippets }} snippets</span>
+            }
+            @if (test.recorded) {
+              <span class="badge"><mat-icon>schedule</mat-icon>{{ test.recorded | date: 'MMM d, y, HH:mm' }}</span>
+            }
+            @if (test.plan) {
+              <button class="badge badge-link" (click)="openPath(selection.repoId, test.plan)"><mat-icon>event_note</mat-icon>{{ test.plan }}</button>
+            }
+          </div>
+          <div class="detail-actions">
+            <button class="btn btn-primary" (click)="editTest(test)" title="Open this test in the editor (like during recording)"><mat-icon>edit</mat-icon>Edit</button>
+            <button class="btn btn-ghost" (click)="openDialog('move', 'tests', test)"><mat-icon>drive_file_move</mat-icon>Rename / move</button>
+            <button class="btn btn-danger" (click)="openDialog('delete', 'tests', test)"><mat-icon>delete_outline</mat-icon>Delete</button>
+          </div>
+        </div>
+
+        <div class="detail-grid structure-grid">
+          <div class="panel card structure-panel">
+            <div class="structure-body">
+              <app-test-structure [repositoryId]="selection.repoId" [path]="test.path" [plans]="planChoices" (saved)="onChildSaved()"></app-test-structure>
+            </div>
+          </div>
+        </div>
+      } @else if (selection.node.type === 'plan') {
+        <!-- Plan editor -->
+        @let planNode = selection.node;
+        <div class="detail-head">
+          <div class="detail-kicker plan"><mat-icon>event_note</mat-icon>Plan</div>
+          <div class="detail-title">{{ planNode.title }}</div>
+          <div class="detail-path mono">
+            {{ planNode.path }}
+            <button class="icon-btn borderless tiny" (click)="copy(planNode.path)" title="Copy path"><mat-icon>content_copy</mat-icon></button>
+          </div>
+          <div class="detail-badges">
+            <span class="badge tabular"><mat-icon>list</mat-icon>{{ planNode.scenarios ?? 0 }} scenarios · {{ planNode.stepCount ?? 0 }} steps</span>
+            <span class="badge" [class.badge-active]="planNode.usedBy?.length"><mat-icon>link</mat-icon>
+              {{ planNode.usedBy?.length ? 'Bound to ' + planNode.usedBy!.length + ' test' + (planNode.usedBy!.length > 1 ? 's' : '') : 'Not bound to any test' }}
+            </span>
+            @for (t of planNode.usedBy ?? []; track t) {
+              <button class="badge badge-link" (click)="openPath(selection.repoId, t)"><mat-icon>fact_check</mat-icon>{{ t }}</button>
+            }
+          </div>
+          <div class="detail-actions">
+            <button class="btn btn-secondary" (click)="recordInFolder(planNode.path)"><span class="rec-dot"></span>Record a test for this plan</button>
+            <button class="btn btn-ghost" (click)="openDialog('move', 'plans', planNode)"><mat-icon>drive_file_move</mat-icon>Rename / move</button>
+            <button class="btn btn-danger" (click)="openDialog('delete', 'plans', planNode)"><mat-icon>delete_outline</mat-icon>Delete</button>
+          </div>
+        </div>
+        <app-plan-editor [repositoryId]="selection.repoId" [path]="planNode.path" [usage]="planUsage" (saved)="onChildSaved()"></app-plan-editor>
+      } @else if (selection.node.type === 'script') {
+        <!-- Script editor -->
+        @let script = selection.node;
+        <div class="detail-head">
+          <div class="detail-kicker script"><mat-icon>terminal</mat-icon>Script</div>
+          <div class="detail-title">
+            {{ editName || script.title }}
+            @if (scriptDirty) { <span class="dirty-dot" title="Unsaved changes"></span> }
+          </div>
+          <div class="detail-path mono">
+            {{ script.path }}
+            <button class="icon-btn borderless tiny" (click)="copy(script.path)" title="Copy path"><mat-icon>content_copy</mat-icon></button>
+          </div>
+          <div class="detail-badges">
+            <span class="badge" [class.badge-active]="script.usedBy?.length">
+              <mat-icon>link</mat-icon>{{ script.usedBy?.length ? 'Used by ' + script.usedBy!.length + ' test' + (script.usedBy!.length > 1 ? 's' : '') : 'Not used by any test' }}
+            </span>
+          </div>
+        </div>
+
+        @if (file) {
+          <form class="editor" (ngSubmit)="saveScript()">
+            <div class="editor-meta">
+              <div class="field">
+                <label for="scriptName">Name</label>
+                <input id="scriptName" name="name" class="input" [(ngModel)]="editName" required>
+              </div>
+              <div class="field">
+                <label for="scriptDescription">Description</label>
+                <input id="scriptDescription" name="description" class="input" [(ngModel)]="editDescription" placeholder="What does this script do?">
+              </div>
+            </div>
+            <div class="field">
+              <label for="scriptBody">Python</label>
+              <textarea #bodyArea id="scriptBody" name="body" class="code-editor" spellcheck="false" rows="18"
+                [(ngModel)]="editBody" (keydown)="onEditorKeydown($event, bodyArea)"></textarea>
+              <span class="field-hint">Runs with <code>page</code> and <code>params</code> in scope; a <code>run(page, **params)</code> function is called if defined.</span>
+            </div>
+            <div class="editor-actions">
+              <button type="button" class="btn btn-danger" (click)="openDialog('delete', 'scripts', script)"><mat-icon>delete_outline</mat-icon>Delete</button>
+              <button type="button" class="btn btn-ghost" (click)="openDialog('move', 'scripts', script)"><mat-icon>drive_file_move</mat-icon>Rename / move</button>
+              <span class="spacer"></span>
+              <button type="button" class="btn btn-ghost" (click)="revertScript()" [disabled]="!scriptDirty || saving">Revert</button>
+              <button type="submit" class="btn btn-primary" [disabled]="!scriptDirty || saving || !editName.trim()">
+                <mat-icon>save</mat-icon>{{ saving ? 'Saving…' : 'Save' }}
+              </button>
+            </div>
+          </form>
+          @if (script.usedBy?.length) {
+            <div class="panel card used-by">
+              <div class="panel-head">Used by</div>
+              <div class="ref-list">
+                @for (ref of script.usedBy; track ref) {
+                  <button class="ref" (click)="openPath(selection.repoId, ref)"><mat-icon>fact_check</mat-icon><span class="mono">{{ ref }}</span></button>
+                }
+              </div>
+            </div>
+          }
+        } @else {
+          <div class="code-loading"><span class="skeleton" style="width: 50%"></span><span class="skeleton" style="width: 80%"></span></div>
+        }
+      } @else {
+        <!-- Plain file -->
+        <div class="detail-head">
+          <div class="detail-kicker"><mat-icon>description</mat-icon>File</div>
+          <div class="detail-title">{{ selection.node.name }}</div>
+          <div class="detail-path mono">{{ selection.node.path }}</div>
+          <p class="detail-description muted">No <code># thoth:</code> header — not detected as a test or script.</p>
+        </div>
+        @if (file) {
+          <div class="panel card code-panel"><app-code-view [code]="file.content" maxHeight="560px"></app-code-view></div>
+        }
+      }
+    </section>
+  </div>
+
+  <!-- Dialog -->
+  @if (dialog; as d) {
+    <div class="dialog-overlay" (click)="closeDialog()">
+      <form class="dialog-card" (click)="$event.stopPropagation()" (ngSubmit)="submitDialog()">
+        @switch (d.mode) {
+          @case ('new-script') {
+            <div class="dialog-title">New script</div>
+            <div class="dialog-subtitle">In <span class="mono">{{ dialogFolderLabel() }}</span></div>
+            <div class="dialog-fields">
+              <div class="field">
+                <label for="dlgName">Name</label>
+                <input id="dlgName" name="name" class="input" [(ngModel)]="d.name" placeholder="e.g. Log in as admin" autofocus>
+              </div>
+              <div class="field">
+                <label for="dlgDesc">Description</label>
+                <input id="dlgDesc" name="description" class="input" [(ngModel)]="d.description" placeholder="Optional">
+              </div>
+            </div>
+          }
+          @case ('new-plan') {
+            <div class="dialog-title">New plan</div>
+            <div class="dialog-subtitle">In <span class="mono">{{ dialogFolderLabel() }}</span> — starts with a Given / When / Then scenario.</div>
+            <div class="dialog-fields">
+              <div class="field">
+                <label for="dlgPlanName">Feature</label>
+                <input id="dlgPlanName" name="name" class="input" [(ngModel)]="d.name" placeholder="e.g. Checkout with saved card" autofocus>
+              </div>
+              <div class="field">
+                <label for="dlgPlanDesc">Description</label>
+                <input id="dlgPlanDesc" name="description" class="input" [(ngModel)]="d.description" placeholder="Optional">
+              </div>
+            </div>
+          }
+          @case ('new-folder') {
+            <div class="dialog-title">New folder</div>
+            <div class="dialog-subtitle">In <span class="mono">{{ dialogFolderLabel() }}</span></div>
+            <div class="dialog-fields">
+              <div class="field">
+                <label for="dlgFolder">Folder name</label>
+                <input id="dlgFolder" name="name" class="input" [(ngModel)]="d.name" placeholder="e.g. checkout" autofocus>
+              </div>
+            </div>
+          }
+          @case ('move') {
+            <div class="dialog-title">Rename / move</div>
+            <div class="dialog-subtitle">New path, relative to the repository's thot/ folder.</div>
+            <div class="dialog-fields">
+              <div class="field">
+                <label for="dlgTarget">Path</label>
+                <input id="dlgTarget" name="target" class="input mono" [(ngModel)]="d.target" autofocus>
+              </div>
+            </div>
+          }
+          @case ('delete') {
+            <div class="dialog-title">Delete {{ d.node.type === 'folder' ? 'folder' : d.node.type }}?</div>
+            <div class="dialog-subtitle">
+              <span class="mono">{{ d.node.path }}</span>
+              {{ d.node.type === 'folder' ? 'and everything inside it' : d.node.type === 'test' ? 'and its baseline images' : '' }}
+              will be removed from disk.
+            </div>
+          }
+        }
+        @if (d.error) {
+          <div class="notice danger dialog-error"><mat-icon>error_outline</mat-icon>{{ d.error }}</div>
+        }
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" (click)="closeDialog()" [disabled]="d.busy">Cancel</button>
+          <button type="submit" class="btn" [class.btn-primary]="d.mode !== 'delete'" [class.btn-danger]="d.mode === 'delete'" [disabled]="d.busy">
+            {{ d.mode === 'delete' ? 'Delete' : d.mode === 'move' ? 'Move' : 'Create' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+</div>

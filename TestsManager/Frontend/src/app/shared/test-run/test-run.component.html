@@ -1,0 +1,97 @@
+<div class="tr">
+  <div class="tr-bar">
+    @if (running) {
+      <button type="button" class="btn btn-primary tr-run" disabled>
+        <span class="tr-spinner"></span>Running…
+      </button>
+      @if (status === 'running') {
+        <button type="button" class="btn btn-ghost" (click)="cancel()"><mat-icon>stop</mat-icon>Stop</button>
+      }
+    } @else {
+      <button type="button" class="btn btn-primary tr-run" (click)="run()" [disabled]="!canRun" title="Run with pytest in the Thoth Python environment">
+        <mat-icon>play_arrow</mat-icon>{{ job ? 'Run again' : 'Run test' }}
+      </button>
+    }
+    <label class="tr-check" title="Show the browser window while the test runs (THOTH_HEADED=1)">
+      <input type="checkbox" [(ngModel)]="headed" [disabled]="running">
+      <span class="tr-box"><mat-icon>check</mat-icon></span>
+      Show browser
+    </label>
+    <span class="tr-spacer"></span>
+    @if (python) {
+      @if (python.ready) {
+        <span class="tr-env ok" [title]="'venv: ' + python.venv.path">
+          <span class="tr-dot"></span>Python {{ python.venv.version }}
+        </span>
+      } @else {
+        <a class="tr-env warn" routerLink="/configuration" title="Install or repair the Python environment">
+          <mat-icon>warning_amber</mat-icon>Python environment not ready — set up
+        </a>
+      }
+    } @else if (pythonError) {
+      <span class="tr-env warn"><mat-icon>cloud_off</mat-icon>Python status unavailable</span>
+    }
+  </div>
+
+  @if (!repositoryId || (!path && !prepare)) {
+    <div class="tr-note"><mat-icon>info</mat-icon>{{ hint }}</div>
+  }
+
+  @if (error) {
+    <div class="tr-error anim-rise"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+  }
+
+  @if (job || running) {
+    <app-job-output
+      class="anim-rise"
+      [lines]="lines"
+      [status]="status"
+      [title]="job?.title ?? ''"
+      [durationMs]="job?.durationMs"
+      placeholder="Starting pytest…"
+      passedLabel="Passed"
+      failedLabel="Failed"
+    ></app-job-output>
+  } @else if (repositoryId && (path || prepare)) {
+    <div class="tr-empty">
+      <mat-icon>science</mat-icon>
+      <div>
+        <div class="tr-empty-title">Run this test locally</div>
+        <div class="tr-empty-hint">
+          Uses <code>pytest</code> with Playwright and <code>thoth_visual</code> in the Thoth Python environment.
+          Failure screenshots, diffs and heatmaps appear here.
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (artifacts.length) {
+    <div class="tr-artifacts anim-rise">
+      <div class="tr-artifacts-head">
+        <mat-icon>image_search</mat-icon>
+        Visual mismatch details
+        <span class="badge tabular">{{ artifacts.length }}</span>
+        <span class="tr-artifacts-path">thot/{{ artifacts[0].path.split('/').slice(0, -1).join('/') }}/</span>
+      </div>
+      <div class="tr-grid">
+        @for (a of artifacts; track a.path; let i = $index) {
+          <button type="button" class="tr-thumb" [class]="'tr-thumb tr-' + a.kind" [style.animation-delay.ms]="i * 40" (click)="open(a)" [title]="a.name">
+            <span class="tr-thumb-img"><img [src]="a.url" [alt]="a.name" loading="lazy"></span>
+            <span class="tr-thumb-label"><span class="tr-kind">{{ a.kind }}</span>{{ a.name }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>
+
+@if (preview) {
+  <div #lightbox class="tr-lightbox" (click)="open(null)" role="dialog" aria-modal="true">
+    <figure (click)="$event.stopPropagation()">
+      <img [src]="preview.url" [alt]="preview.name">
+      <figcaption><span class="tr-kind">{{ preview.kind }}</span>{{ preview.name }}
+        <button type="button" class="btn btn-ghost" (click)="open(null)"><mat-icon>close</mat-icon></button>
+      </figcaption>
+    </figure>
+  </div>
+}

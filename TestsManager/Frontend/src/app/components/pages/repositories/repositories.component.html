@@ -112,7 +112,7 @@
   }
 
   <!-- Header -->
-  <div class="repositories-header-row">
+  <div class="page-header">
     <div>
       <div class="page-title">Repositories</div>
       <div class="page-subtitle">Locally registered test repositories.</div>
@@ -124,41 +124,36 @@
   </div>
 
   <!-- Table -->
-  <div class="table-wrap">
-    <table class="repositories-table">
-      <thead>
-        <tr>
-          <th class="col-id">ID</th>
-          <th>Repository name</th>
-          <th>Repository URL</th>
-          <th>User</th>
-          <th>Local directory</th>
-          <th class="col-actions">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (repo of repositories; track repo.id) {
-          <tr class="repository-item">
-            <td class="col-id">{{ repo.id }}</td>
-            <td class="cell-strong">{{ repo.name }}</td>
-            <td><a [href]="repo.url">{{ repo.url }}</a></td>
-            <td>{{ repo.user }}</td>
-            <td class="cell-muted">{{ repo.directory }}</td>
-            <td class="col-actions">
-              <button class="icon-btn danger" (click)="unregisterRepository(repo.id)" title="Remove">
-                <mat-icon>delete</mat-icon>
-              </button>
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="6" class="table-empty">
-              <mat-icon>inbox</mat-icon>
-              <span>No repositories yet. Add one to get started.</span>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
+  <app-data-table
+    [columns]="columns"
+    [rows]="repositories"
+    [loading]="isLoadingRepositories"
+    [trackBy]="trackRepository"
+    [rowClickable]="true"
+    (rowClick)="openRepository($event)"
+    itemLabel="repositories"
+    emptyIcon="folder_off"
+    emptyText="No repositories yet. Add one to get started."
+  >
+    <ng-template dtCell="url" let-repo>
+      <a class="repo-url" [href]="repo.url" [title]="repo.url" (click)="$event.stopPropagation()">{{ repo.url }}</a>
+    </ng-template>
+    <ng-template dtCell="directory" let-repo>
+      <span class="repo-dir" [title]="repo.directory">
+        <mat-icon>folder</mat-icon>{{ repo.directory }}
+      </span>
+    </ng-template>
+    <ng-template dtCell="actions" let-repo>
+      <span class="dt-row-actions">
+        <button class="icon-btn borderless danger" (click)="$event.stopPropagation(); unregisterRepository(repo.id)" title="Remove"
+          aria-label="Remove repository">
+          <mat-icon>delete_outline</mat-icon>
+        </button>
+      </span>
+    </ng-template>
+    <button dtEmpty class="btn btn-secondary empty-action" (click)="openAddRepositoryDialog()">
+      <mat-icon>add</mat-icon>
+      Add repository
+    </button>
+  </app-data-table>
 </div>

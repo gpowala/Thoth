@@ -3,7 +3,30 @@
 // DOM steps become locator-based actions; visual steps (canvas/iframe) become
 // image-anchored actions backed by an OpenCV helper library (thoth_visual.py).
 // generatePlaywrightProject returns the script, the helper module, and the set
-// of baseline PNG assets the visual steps reference.
+// of baseline PNG assets the visual steps reference. Structured `# thoth:`
+// comments (test header, steps, inserted scripts/snippets) come from ../thoth/markers.
+
+import {
+    normalizeKeyword,
+    scriptRefMarker,
+    snippetBeginMarker,
+    snippetEndMarker,
+    stepMarker,
+    testHeader
+} from '../thoth/markers';
+import { ScriptSection, renderItems } from '../thoth/test-script';
+import { StepInsert } from './step-inserts';
+import { conftestSource, libVersion, thothVisualSource } from '../thoth/python-resources';
+
+/** A section over recorded events, as kept on a recording session. */
+export interface SessionSection {
+    id: string;
+    keyword: string;
+    title?: string;
+    planStepId?: string;
+    fromKey: string;
+    toKey: string;
+}
 
 interface SerializedEvent {
     id: string;
@@ -27,6 +50,8 @@ export interface CodegenAsset {
 export interface CodegenProject {
     script: string;
     helper: string;
+    /** pytest conftest.py providing the page fixture (used for standalone bundles). */
+    conftest: string;
     assets: CodegenAsset[];
 }
 
@@ -69,7 +94,7 @@ interface StepOutput {
     asset?: CodegenAsset;
 }
 
-function stepFor(event: SerializedEvent, index: number): StepOutput {
+function stepFor(event: SerializedEvent, index: number, assetDir: string): StepOutput {
     let data: any = {};
     try {
         data = JSON.parse(event.data);
@@ -86,13 +111,16 @@ function stepFor(event: SerializedEvent, index: number): StepOutput {
 
         case 'click':
             if (isVisual(data)) {
-                const rel = `baselines/step_${pad(index)}_click.png`;
+                const rel = `${assetDir}/step_${pad(index)}_click.png`;
                 const template = data.minTrimmedClickViewBase64 || data.maxTrimmedClickViewBase64;
                 if (!template) {
-                    return { lines: [`page.mouse.click(${data.x}, ${data.y})  # visual target (no template captured)`] };
+                    const dpr = Number(data.dpr) || 1;
+                    return { lines: [`page.mouse.click(${+(data.x / dpr).toFixed(1)}, ${+(data.y / dpr).toFixed(1)})  # visual target (no template captured)`] };
                 }
+                // Click position (screenshot px at the recording DPR): the search starts there.
+                const hint = `{"x": ${Math.round(Number(data.x) || 0)}, "y": ${Math.round(Number(data.y) || 0)}, "dpr": ${Number(data.dpr) || 1}}`;
                 return {
-                    lines: [`visual_click(page, os.path.join(BASE_DIR, ${py(rel)}), threshold=VISUAL_MATCH_THRESHOLD)`],
+                    lines: [`visual_click(page, os.path.join(BASE_DIR, ${py(rel)}), threshold=VISUAL_MATCH_THRESHOLD, hint=${hint})`],
                     asset: { relPath: rel, base64: template }
                 };
             }
@@ -130,7 +158,7 @@ function stepFor(event: SerializedEvent, index: number): StepOutput {
             return { lines: [`page.evaluate(${py(`window.scrollTo(${data.x || 0}, ${data.y || 0})`)})`] };
 
         case 'area-select': {
-            const rel = `baselines/step_${pad(index)}_region.png`;
+            const rel = `${assetDir}/step_${pad(index)}_region.png`;
             const clip = `{"x": ${data.left}, "y": ${data.top}, "width": ${data.right - data.left}, "height": ${data.bottom - data.top}}`;
             if (!data.areaSelectViewBase64) {
                 return { lines: [`# visual assertion for region ${clip} (no baseline captured)`] };
@@ -146,159 +174,185 @@ function stepFor(event: SerializedEvent, index: number): StepOutput {
     }
 }
 
-// The OpenCV-backed runtime helper the generated tests import.
-export const THOTH_VISUAL_HELPER = `"""Thoth visual helpers — image-anchored interaction for canvas/iframe content.
+// The OpenCV-backed runtime the generated tests import lives in
+// TestsManager/python/thoth_visual.py (versioned by its `# thoth:lib` header) and
+// is written into each repository's thot/lib/.
+export const thothVisualVersion = (): number => libVersion(thothVisualSource());
+export interface CodegenOptions {
+    testName?: string;
+    testId?: string;
+    description?: string;
+    recorded?: string;
+    inserts?: StepInsert[];
+    /** Sections over recorded events (fromKey/toKey are event ids). */
+    sections?: SessionSection[];
+    /** Bound plan, relative to thot/ (written to the test header). */
+    planPath?: string;
+    /** Folder (relative to the test file) holding the baseline images. */
+    assetDir?: string;
+}
 
-Requires: pip install opencv-python numpy playwright
-"""
-import time
+function insertLines(insert: StepInsert): string[] {
+    if (insert.kind === 'script') {
+        const ref = insert.scriptPath ?? '';
+        return [
+            scriptRefMarker(ref, insert.id, insert.label),
+            `run_script(page, os.path.join(THOT_DIR or BASE_DIR, ${py(ref)}))`
+        ];
+    }
+    const code = (insert.code ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+    const body = code ? code.split('\n') : ['pass'];
+    return [snippetBeginMarker(insert.id, insert.label), ...body, snippetEndMarker(insert.id)];
+}
 
-import cv2
-import numpy as np
-from playwright.sync_api import Page
+export function generatePlaywrightProject(events: SerializedEvent[], options: CodegenOptions | string = {}): CodegenProject {
+    const opts: CodegenOptions = typeof options === 'string' ? { testName: options } : options;
+    const testName = opts.testName?.trim() || 'recorded_test';
+    const assetDir = (opts.assetDir || 'baselines').replace(/\\/g, '/').replace(/\/+$/, '');
+    const inserts = opts.inserts ?? [];
 
-
-def _screenshot_cv(page: Page, clip=None):
-    png = page.screenshot(clip=clip) if clip else page.screenshot()
-    arr = np.frombuffer(png, dtype=np.uint8)
-    return cv2.imdecode(arr, cv2.IMREAD_COLOR)
-
-
-def _load_cv(path: str):
-    img = cv2.imread(path, cv2.IMREAD_COLOR)
-    if img is None:
-        raise FileNotFoundError("baseline image not found: " + path)
-    return img
-
-
-def locate(page: Page, template_path: str, threshold: float = 0.8, timeout: float = 10.0):
-    """Template-match a recorded crop in the live page. Returns the match center in
-    CSS pixels, retrying until found or timeout (so it also acts as a wait)."""
-    template = _load_cv(template_path)
-    dpr = page.evaluate("window.devicePixelRatio") or 1
-    deadline = time.time() + timeout
-    best = 0.0
-    while time.time() < deadline:
-        screen = _screenshot_cv(page)
-        res = cv2.matchTemplate(screen, template, cv2.TM_CCOEFF_NORMED)
-        _, max_val, _, max_loc = cv2.minMaxLoc(res)
-        if max_val >= threshold:
-            th, tw = template.shape[:2]
-            cx = (max_loc[0] + tw / 2) / dpr
-            cy = (max_loc[1] + th / 2) / dpr
-            return cx, cy
-        best = max(best, max_val)
-        page.wait_for_timeout(250)
-    raise AssertionError(
-        "visual target not found (best match %.3f < %.3f): %s" % (best, threshold, template_path)
-    )
-
-
-def visual_click(page: Page, template_path: str, threshold: float = 0.8, timeout: float = 10.0):
-    x, y = locate(page, template_path, threshold, timeout)
-    page.mouse.click(x, y)
-
-
-def _region_score(page: Page, clip: dict, baseline):
-    region = _screenshot_cv(page, clip=clip)
-    region = cv2.resize(region, (baseline.shape[1], baseline.shape[0]))
-    res = cv2.matchTemplate(region, baseline, cv2.TM_CCOEFF_NORMED)
-    return float(res.max())
-
-
-def wait_for_visual_state(page: Page, clip: dict, baseline_path: str, threshold: float = 0.95, timeout: float = 15.0):
-    """Poll a region until it visually matches the baseline, then proceed."""
-    baseline = _load_cv(baseline_path)
-    deadline = time.time() + timeout
-    score = 0.0
-    while time.time() < deadline:
-        score = _region_score(page, clip, baseline)
-        if score >= threshold:
-            return
-        page.wait_for_timeout(300)
-    raise AssertionError(
-        "visual state not reached (score %.3f < %.3f): %s" % (score, threshold, baseline_path)
-    )
-
-
-def visual_assert(page: Page, clip: dict, baseline_path: str, threshold: float = 0.95):
-    baseline = _load_cv(baseline_path)
-    score = _region_score(page, clip, baseline)
-    assert score >= threshold, (
-        "region does not match baseline (score %.3f < %.3f): %s" % (score, threshold, baseline_path)
-    )
-`;
-
-export function generatePlaywrightProject(events: SerializedEvent[], testName: string = 'recorded_test'): CodegenProject {
-    const body: string[] = [];
+    const INDENT = '    ';
+    // Body items (one per step/insert) with the range of recorded events they
+    // stand for, so sections (keyed by event ids) can be wrapped around them.
+    const items: { lines: string[]; ownerFrom: number; ownerTo: number }[] = [];
     const assets: CodegenAsset[] = [];
+    const pushItem = (lines: string[], ownerFrom: number, ownerTo = ownerFrom) =>
+        items.push({ lines: lines.map(line => (line ? INDENT + line : '')), ownerFrom, ownerTo });
+    const insertsAt = (event: SerializedEvent, side: 'before' | 'after') =>
+        inserts.filter(i => i.anchorEventId === event.id && i.side === side).sort((a, b) => a.order - b.order);
 
     // Derive a fill from order of operations: a click on a DOM (non-visual) field
     // immediately followed by a typed text run IS a fill, so collapse the two into a
     // single `locator.fill(text)`. Visual (canvas/iframe) clicks and action-key runs
-    // (e.g. [Enter]) are left as-is.
+    // (e.g. [Enter]) are left as-is, as are pairs separated by an inserted step.
     const consumed = new Set<number>();
     const parseData = (e: SerializedEvent): any => { try { return JSON.parse(e.data); } catch { return {}; } };
 
     events.forEach((event, index) => {
-        if (consumed.has(index)) return;
+        if (consumed.has(index)) {
+            insertsAt(event, 'after').forEach(i => pushItem(insertLines(i), index));
+            return;
+        }
+        insertsAt(event, 'before').forEach(i => pushItem(insertLines(i), index));
 
         let step: StepOutput | null = null;
+        let type = event.type;
+        let span = 1;
         if (event.type === 'click') {
             const clickData = parseData(event);
             const next = events[index + 1];
-            if (!isVisual(clickData) && next && next.type === 'keypress') {
+            const separated = next && (insertsAt(event, 'after').length > 0 || insertsAt(next, 'before').length > 0);
+            if (!isVisual(clickData) && next && next.type === 'keypress' && !separated) {
                 const keys: string = parseData(next).keys ?? '';
                 const isActionRun = /^\[.+\]$/.test(keys);
                 if (!isActionRun && keys.length > 0) {
                     step = { lines: [`${locatorExpr(clickData.selectors)}.fill(${py(keys)})`] };
                     consumed.add(index + 1);
+                    type = 'fill';
+                    span = 2;
                 }
             }
         }
-        if (!step) step = stepFor(event, index);
+        if (!step) step = stepFor(event, index, assetDir);
 
         if (step.asset) {
             assets.push(step.asset);
         }
-        for (const line of step.lines) {
-            body.push(`    ${line}`);
-        }
+        pushItem([stepMarker(index + 1, type, span), ...step.lines], index, index + span - 1);
+        insertsAt(event, 'after').forEach(i => pushItem(insertLines(i), index));
     });
+
+    // Inserts anchored to unknown events are appended rather than dropped.
+    const known = new Set(events.map(e => e.id));
+    inserts
+        .filter(i => !known.has(i.anchorEventId))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.order - b.order)
+        .forEach(i => pushItem(insertLines(i), Infinity));
+
+    // Sections: an item belongs to a section when any event it stands for is in range.
+    const eventIndex = new Map(events.map((e, i) => [e.id, i]));
+    const sections: ScriptSection[] = (opts.sections ?? []).flatMap(s => {
+        const a = eventIndex.get(s.fromKey);
+        const b = eventIndex.get(s.toKey);
+        if (a === undefined || b === undefined) return [];
+        const [lo, hi] = a <= b ? [a, b] : [b, a];
+        const inside = items.map((it, i) => (it.ownerTo >= lo && it.ownerFrom <= hi ? i : -1)).filter(i => i >= 0);
+        if (!inside.length) return [];
+        return [{ id: s.id, keyword: normalizeKeyword(s.keyword), title: s.title?.trim() || undefined, planStep: s.planStepId || undefined, from: inside[0], to: inside[inside.length - 1] }];
+    });
+
+    const body = renderItems(items, sections, INDENT);
     if (body.length === 0) {
-        body.push('    pass  # no steps recorded');
+        body.push(`${INDENT}pass  # no steps recorded`);
     }
 
     const safeName = testName.replace(/[^a-zA-Z0-9_]/g, '_').replace(/^(\d)/, '_$1') || 'recorded_test';
+    // pytest collects test_* functions; generated names keep their readable form and get an entry point.
+    const pytestEntry = /^test_/i.test(safeName)
+        ? ''
+        : `\n\ndef test_${safeName.toLowerCase()}(page):\n    """pytest entry point (the page fixture comes from thot/conftest.py)."""\n    ${safeName}(page)\n`;
+    // Failure images go to <test dir>/thoth-results/<test stem>/ (stem = owner of the baselines folder).
+    const stem = assetDir.includes('/') ? assetDir.split('/')[0] : '';
+    const resultsDir = stem ? `os.path.join(BASE_DIR, "thoth-results", ${py(stem)})` : 'os.path.join(BASE_DIR, "thoth-results")';
+    const header = testHeader({
+        id: opts.testId || safeName,
+        name: testName,
+        description: opts.description?.trim() || undefined,
+        recorded: opts.recorded,
+        plan: opts.planPath || undefined
+    });
 
-    const script = `import os
+    const script = `${header}
+import os
+import sys
 
 from playwright.sync_api import sync_playwright, expect
-from thoth_visual import visual_click, wait_for_visual_state, visual_assert
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _find_thot_dir(start):
+    """The repository's thot/ folder (marked by tests.thot), or None for standalone bundles."""
+    current = start
+    while True:
+        if os.path.isfile(os.path.join(current, "tests.thot")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+THOT_DIR = _find_thot_dir(BASE_DIR)
+sys.path.insert(0, os.path.join(THOT_DIR, "lib") if THOT_DIR else BASE_DIR)
+
+from thoth_visual import visual_click, wait_for_visual_state, visual_assert, run_script, set_results_dir  # noqa: E402
 
 # Visual match tolerances (0..1). Tune per project; higher = stricter.
 VISUAL_MATCH_THRESHOLD = 0.8
 VISUAL_STATE_THRESHOLD = 0.95
 
+# Failure images (actual / expected / heatmap / diff) are written here.
+set_results_dir(${resultsDir})
+
 
 def ${safeName}(page):
 ${body.join('\n')}
-
+${pytestEntry}
 
 if __name__ == "__main__":
+    # Standalone run: python <this file>  (or: pytest <this file>)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)
-        page = browser.new_page()
+        browser = p.chromium.launch(headless=os.environ.get("THOTH_HEADLESS") == "1")
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
         ${safeName}(page)
         browser.close()
 `;
 
-    return { script, helper: THOTH_VISUAL_HELPER, assets };
+    return { script, helper: thothVisualSource(), conftest: conftestSource(), assets };
 }
 
 // Backwards-compatible: the script text only (used for the review-UI preview).
-export function generatePlaywrightScript(events: SerializedEvent[], testName: string = 'recorded_test'): string {
-    return generatePlaywrightProject(events, testName).script;
+export function generatePlaywrightScript(events: SerializedEvent[], options: CodegenOptions | string = {}): string {
+    return generatePlaywrightProject(events, options).script;
 }

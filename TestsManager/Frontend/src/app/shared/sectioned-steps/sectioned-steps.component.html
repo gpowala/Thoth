@@ -1,0 +1,136 @@
+<div class="ss" [class.list]="layout === 'list'" [class.dragging]="!!draggingStep">
+  <!-- Plan binding -->
+  @if (plansAvailable) {
+    <div class="ss-plan card">
+      <div class="ss-plan-head">
+        <mat-icon class="ss-plan-icon">event_note</mat-icon>
+        <span class="ss-plan-label">Plan</span>
+        <select class="select ss-plan-select" [ngModel]="planPath" (ngModelChange)="planPathChange.emit($event)" aria-label="Plan">
+          <option [ngValue]="null">No plan</option>
+          @for (p of plans; track p.path) {
+            <option [ngValue]="p.path">{{ p.title }}</option>
+          }
+        </select>
+        @if (plan) {
+          <span class="ss-plan-progress tabular" [title]="assignedCount + ' of ' + planSteps.length + ' plan steps assigned'">
+            <span class="ss-progress-bar"><span [style.width.%]="planSteps.length ? (assignedCount / planSteps.length) * 100 : 0"></span></span>
+            {{ assignedCount }}/{{ planSteps.length }} assigned
+          </span>
+        } @else if (planPath) {
+          <span class="ss-plan-progress">Loading…</span>
+        }
+        <span class="ss-spacer"></span>
+        @if (plan) {
+          <span class="ss-hint">Drag a plan step onto a step, or select steps and click <em>Assign</em>.</span>
+        }
+      </div>
+      @if (plan) {
+        <div class="ss-plan-steps" @fadeRise>
+          @for (ps of planSteps; track ps.id; let i = $index) {
+            @if (i === 0 || planSteps[i - 1].scenario !== ps.scenario) {
+              @if (plan.scenarios.length > 1) {
+                <div class="ss-plan-scenario">{{ ps.scenario }}</div>
+              }
+            }
+            @let target = assignedTo(ps);
+            <div class="ss-plan-step" draggable="true" [class.assigned]="!!target" [class.dragging]="draggingStep === ps.id"
+              (dragstart)="onPlanStepDragStart($event, ps)" (dragend)="onPlanStepDragEnd()" [title]="'Drag onto a recorded step to assign'">
+              <mat-icon class="ss-grip">drag_indicator</mat-icon>
+              <span class="kw-chip" [class]="kwClass(ps.keyword)">{{ ps.keyword }}</span>
+              <span class="ss-plan-text">{{ ps.text }}</span>
+              @if (target) {
+                <button type="button" class="ss-plan-target" (click)="selectSection(target)" title="Select the assigned steps">
+                  <mat-icon>link</mat-icon>{{ rangeLabel(target) }}
+                </button>
+                <button type="button" class="icon-btn borderless tiny" (click)="unbindPlanStep(target)" title="Unassign"><mat-icon>link_off</mat-icon></button>
+              } @else {
+                <span class="ss-unassigned">unassigned</span>
+              }
+              @if (selection) {
+                <button type="button" class="btn btn-ghost ss-assign" (click)="assignToSelection(ps)">Assign</button>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Selection toolbar -->
+  @if (selection) {
+    <div class="ss-toolbar" @fadeRise>
+      <span class="ss-sel-count tabular">{{ selectionCount }} {{ selectionCount === 1 ? 'step' : 'steps' }} selected</span>
+      <select class="select ss-kw-select" [(ngModel)]="newKeyword" aria-label="Section keyword">
+        @for (k of keywords; track k) { <option [value]="k">{{ k }}</option> }
+      </select>
+      <input class="input ss-title-input" [(ngModel)]="newTitle" placeholder="Section title (optional)" (keydown.enter)="groupSelection()">
+      <button type="button" class="btn btn-primary" (click)="groupSelection()"><mat-icon>segment</mat-icon>Group as section</button>
+      <span class="ss-spacer"></span>
+      <span class="ss-hint"><span class="kbd">Shift</span>+click extends · <span class="kbd">G</span> groups · <span class="kbd">Esc</span> clears</span>
+      <button type="button" class="icon-btn borderless" (click)="clearSelection()" title="Clear selection"><mat-icon>close</mat-icon></button>
+    </div>
+  }
+
+  <!-- Steps grouped into section bands -->
+  <div class="ss-groups">
+    @for (g of visibleGroups; track g.key) {
+      @if (g.section; as s) {
+        <section class="ss-band" [class]="kwClass(s.keyword)" [class.has-plan]="!!s.planStepId">
+          <header class="ss-band-head">
+            <select class="kw-select" [class]="kwClass(s.keyword)" [ngModel]="s.keyword" (ngModelChange)="setKeyword(s, $event)" aria-label="Keyword">
+              @for (k of keywords; track k) { <option [value]="k">{{ k }}</option> }
+            </select>
+            <input #title class="ss-band-title" [value]="s.title ?? ''" placeholder="Untitled section" aria-label="Section title"
+              (change)="setTitle(s, title.value)" (keydown.enter)="title.blur()" (keydown.escape)="title.value = s.title ?? ''; title.blur()">
+            @if (s.planStepId) {
+              @let ps = planStep(s.planStepId);
+              <span class="ss-plan-chip" [class.missing]="!!plan && !ps" [title]="ps ? 'Bound to plan step ' + s.planStepId : 'Plan step ' + s.planStepId + ' is not in the selected plan'">
+                <mat-icon>{{ plan && !ps ? 'link_off' : 'link' }}</mat-icon>{{ ps ? ps.id : s.planStepId }}
+                <button type="button" (click)="unbindPlanStep(s)" title="Unbind plan step"><mat-icon>close</mat-icon></button>
+              </span>
+            }
+            <span class="ss-band-range tabular">{{ rangeLabel(s) }}</span>
+            <span class="ss-spacer"></span>
+            <div class="ss-band-tools">
+              <button type="button" class="icon-btn borderless tiny" (click)="resize(s, 'start', -1)" [disabled]="!canResize(s, 'start', -1)" title="Extend to the previous step"><mat-icon>first_page</mat-icon></button>
+              <button type="button" class="icon-btn borderless tiny" (click)="resize(s, 'start', 1)" [disabled]="!canResize(s, 'start', 1)" title="Shrink from the start"><mat-icon>chevron_right</mat-icon></button>
+              <button type="button" class="icon-btn borderless tiny" (click)="resize(s, 'end', -1)" [disabled]="!canResize(s, 'end', -1)" title="Shrink from the end"><mat-icon>chevron_left</mat-icon></button>
+              <button type="button" class="icon-btn borderless tiny" (click)="resize(s, 'end', 1)" [disabled]="!canResize(s, 'end', 1)" title="Extend to the next step"><mat-icon>last_page</mat-icon></button>
+              @if (selection) {
+                <button type="button" class="icon-btn borderless tiny" (click)="fitToSelection(s)" title="Fit section to the selection"><mat-icon>fit_screen</mat-icon></button>
+              }
+              <button type="button" class="icon-btn borderless tiny" (click)="selectSection(s)" title="Select these steps"><mat-icon>select_all</mat-icon></button>
+              <button type="button" class="icon-btn borderless tiny danger" (click)="ungroup(s)" title="Ungroup"><mat-icon>layers_clear</mat-icon></button>
+            </div>
+          </header>
+          <div class="ss-items">
+            <ng-container *ngTemplateOutlet="itemsTpl; context: { $implicit: g.items }"></ng-container>
+          </div>
+        </section>
+      } @else {
+        <div class="ss-loose">
+          <div class="ss-items">
+            <ng-container *ngTemplateOutlet="itemsTpl; context: { $implicit: g.items }"></ng-container>
+          </div>
+        </div>
+      }
+    } @empty {
+      @if (items.length > 0) {
+        <div class="ss-empty">
+          <mat-icon>filter_alt_off</mat-icon>
+          {{ filter === 'sections' ? 'No sections yet — select steps and group them.' : 'Nothing matches this filter.' }}
+        </div>
+      }
+    }
+  </div>
+</div>
+
+<ng-template #itemsTpl let-groupItems>
+  @for (item of groupItems; track item.key) {
+    <div class="ss-item" [class.selected]="isSelected(item)" [class.drop-target]="isDropTarget(item)"
+      (click)="onItemClick($event, item)"
+      (dragover)="onItemDragOver($event, item)" (dragleave)="onItemDragLeave(item)" (drop)="onItemDrop($event, item)">
+      <ng-container *ngTemplateOutlet="itemTemplate; context: { $implicit: item.data, item: item }"></ng-container>
+    </div>
+  }
+</ng-template>

@@ -1,0 +1,238 @@
+.picker {
+  width: 560px;
+}
+
+.picker-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 16px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.picker-tab-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: transform 320ms var(--ease-out);
+}
+
+.picker-tab-indicator.right {
+  transform: translateX(100%);
+}
+
+.picker-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-1) ease;
+}
+
+.picker-tab mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.picker-tab.active,
+.picker-tab:hover:not(:disabled) {
+  color: var(--text-1);
+}
+
+.picker-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  animation: rise-in var(--dur-2) var(--ease-out) both;
+}
+
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-2) ease;
+}
+
+.picker-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.picker-search mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.picker-search input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 13px;
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+  animation: rise-in var(--dur-2) var(--ease-out) both;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease, box-shadow var(--dur-2) ease;
+}
+
+.picker-item:last-child {
+  border-bottom: none;
+}
+
+.picker-item:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.picker-item.selected {
+  position: relative;
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+
+/* Shared left active marker (same as the main nav). */
+.picker-item.selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--marker-inset);
+  bottom: var(--marker-inset);
+  width: var(--marker-width);
+  border-radius: var(--marker-radius);
+  background: var(--marker-color);
+  box-shadow: var(--marker-glow);
+  animation: marker-in var(--dur-3) var(--ease-out);
+}
+
+.picker-item-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+.picker-item.selected .picker-item-icon {
+  color: var(--accent);
+}
+
+.picker-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.picker-item-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.picker-item-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-skeleton {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.picker-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.picker-empty.danger,
+.picker-error {
+  color: var(--danger);
+}
+
+.picker-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+
+.picker-error mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.snippet-editor {
+  min-height: 160px;
+}
+
+.field-hint code {
+  color: var(--text-2);
+}
+
+.field-optional {
+  color: var(--text-3);
+  font-weight: 400;
+}

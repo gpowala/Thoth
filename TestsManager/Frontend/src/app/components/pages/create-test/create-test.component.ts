@@ -2,10 +2,7 @@ import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnI
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { Observable, Subscription, map } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { Repository } from '../../../models/repository';
 import { RepositoriesHttpService } from '../../../services/repositories-http-service';
@@ -18,7 +15,19 @@ import { InputEvent } from '../../../models/events/input-event';
 import { NavigationEvent } from '../../../models/events/navigation-event';
 import { IEvent } from '../../../models/events/event-interface';
 import { RecordingSessionService } from '../../../services/recording-session-service';
-
+import { WorkspaceHttpService } from '../../../services/workspace-http-service';
+import { InsertSide, Plan, Section, StepInsert, TreeNode } from '../../../models/workspace';
+import { SectionedItem, SectionedStepsComponent, StepFilter } from '../../../shared/sectioned-steps/sectioned-steps.component';
+import { planOptions } from '../../../services/workspace-http-service';
+import { LiveCodeComponent } from '../../../shared/live-code/live-code.component';
+import { PlanStatusComponent } from '../../../shared/plan-status/plan-status.component';
+import { SaveIndicatorComponent } from '../../../shared/save-indicator/save-indicator.component';
+import { TestRunComponent } from '../../../shared/test-run/test-run.component';
+import { JobStatus } from '../../../models/python';
+import { cardEnter, expandCollapse, fadeRise } from '../../../shared/animations';
+import { TimelineItem, mergeTimeline } from '../../../shared/step-timeline';
+import { FlowComponent } from '../../../shared/flow.component';
+import { PickedInsert, StepInsertPickerComponent } from './step-insert-picker/step-insert-picker.component';
 
 export enum TestCreationStatus {
   SESSION_SETUP = 'SESSION_SETUP',
@@ -33,11 +42,16 @@ export enum TestCreationStatus {
   imports: [
     CommonModule,
     FormsModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
-    MatIconModule
+    MatIconModule,
+    StepInsertPickerComponent,
+    SectionedStepsComponent,
+    LiveCodeComponent,
+    PlanStatusComponent,
+    SaveIndicatorComponent,
+    TestRunComponent,
+    FlowComponent
   ],
+  animations: [cardEnter, expandCollapse, fadeRise],
   templateUrl: './create-test.component.html',
   styleUrl: './create-test.component.css'
 })
@@ -48,22 +62,51 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
   session: Session = new Session();
   processedEvents: IEvent[] = [];
 
-  // Dotted flow connectors drawn behind the step cards.
-  @ViewChild('flow') private flowRef?: ElementRef<HTMLElement>;
-  flowPath = '';
-  flowWidth = 0;
-  flowHeight = 0;
-  private flowResizeObserver?: ResizeObserver;
-  private observedFlowEl?: HTMLElement;
-  private flowRafId: number | null = null;
+  // Dotted flow connectors between the step cards.
+  @ViewChild(FlowComponent) private flow?: FlowComponent;
 
   repositories: Repository[] = [];
   selectedRepositoryId: number | null = null;
   testName: string = '';
   testDescription: string = '';
+  testFolder: string = '';
+  testFolders: string[] = [];
+  private repoChosenExplicitly = false;
+
+  /** Recorded events interleaved with inserted scripts/snippets. */
+  timeline: TimelineItem<IEvent>[] = [];
+  /** Timeline items for the section editor; inserts belong to their anchor step. */
+  sectionedItems: SectionedItem[] = [];
+  stepFilter: StepFilter = 'all';
+  readonly stepFilters: { id: StepFilter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'recorded', label: 'Recorded' },
+    { id: 'sections', label: 'Sections' },
+    { id: 'scripts', label: 'Scripts' }
+  ];
+  /** Plans of the session's repository and the loaded bound plan. */
+  planChoices: { path: string; title: string }[] = [];
+  plan: Plan | null = null;
+  private loadedPlanPath: string | null = null;
+  private plansForRepo: number | null = null;
+  /** Setup form: plans of the selected repository. */
+  testPlans: { path: string; title: string }[] = [];
+  testPlanPath: string | null = null;
+  picker: {
+    side: InsertSide;
+    anchorEventId?: string;
+    relativeToInsertId?: string;
+    anchorLabel: string;
+    busy: boolean;
+    error: string;
+  } | null = null;
 
   linkCopied = false;
   private linkCopiedTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // Steps of a freshly opened session cascade in; live inserts appear immediately.
+  private staggerSteps = false;
+  private staggerTimeout: ReturnType<typeof setTimeout> | null = null;
 
   private guid: string | null = null;
   private subscriptions = new Subscription();
@@ -71,6 +114,7 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
   constructor(
     private repositoryHttpService: RepositoriesHttpService,
     private recordingSessionService: RecordingSessionService,
+    private workspaceHttpService: WorkspaceHttpService,
     private route: ActivatedRoute,
     private router: Router,
     private cdr: ChangeDetectorRef
@@ -79,9 +123,31 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     this.getRepositories();
 
+    // Deep link from the Tests view: /create-test?repo=<id>&folder=<path>
+    this.subscriptions.add(
+      this.route.queryParamMap.subscribe(params => {
+        const repoId = Number(params.get('repo'));
+        if (repoId) {
+          this.repoChosenExplicitly = true;
+          this.selectedRepositoryId = repoId;
+          this.testFolder = params.get('folder') ?? '';
+          this.testPlanPath = params.get('plan');
+          this.onRepositoryChange();
+        }
+      })
+    );
+
     this.subscriptions.add(
       this.route.paramMap.subscribe(params => {
-        this.guid = params.get('guid');
+        const guid = params.get('guid');
+        if (guid !== this.guid) {
+          this.generatedScript = null;
+          this.bundlePath = null;
+          this.generatedTestPath = null;
+          this.picker = null;
+        }
+        this.guid = guid;
+        this.startStepStagger();
         this.syncFromStore();
       })
     );
@@ -93,9 +159,6 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    if (typeof ResizeObserver !== 'undefined') {
-      this.flowResizeObserver = new ResizeObserver(() => this.scheduleFlowUpdate());
-    }
     this.scheduleFlowUpdate();
   }
 
@@ -104,9 +167,8 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.linkCopiedTimeout) {
       clearTimeout(this.linkCopiedTimeout);
     }
-    this.flowResizeObserver?.disconnect();
-    if (this.flowRafId !== null) {
-      cancelAnimationFrame(this.flowRafId);
+    if (this.staggerTimeout) {
+      clearTimeout(this.staggerTimeout);
     }
   }
 
@@ -114,6 +176,11 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     this.repositoryHttpService.getRepositories().subscribe({
       next: (repos: Repository[]) => {
         this.repositories = repos;
+        // Default to the only repository so recordings land in a repo by default.
+        if (this.selectedRepositoryId === null && repos.length === 1 && !this.repoChosenExplicitly) {
+          this.selectedRepositoryId = repos[0].id;
+          this.onRepositoryChange();
+        }
         this.cdr.detectChanges();
       },
       error: (error) => {
@@ -122,23 +189,190 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /** Existing test folders of the selected repository (suggestions for the folder field). */
+  onRepositoryChange(): void {
+    this.testFolders = [];
+    this.testPlans = [];
+    const repoId = this.selectedRepositoryId;
+    if (repoId === null) return;
+    this.workspaceHttpService.getTree(repoId).subscribe({
+      next: tree => {
+        if (this.selectedRepositoryId !== repoId) return;
+        const root = tree.tests?.path ?? 'tests';
+        const folders: string[] = [];
+        const visit = (node?: TreeNode) => {
+          if (!node) return;
+          if (node.type === 'folder' && node.path !== root) folders.push(node.path.slice(root.length + 1));
+          node.children?.forEach(visit);
+        };
+        visit(tree.tests);
+        this.testFolders = folders;
+        this.testPlans = planOptions(tree);
+        if (this.testPlanPath && !this.testPlans.some(p => p.path === this.testPlanPath)) this.testPlanPath = null;
+        this.cdr.detectChanges();
+      },
+      error: () => (this.testFolders = [])
+    });
+  }
+
+  /** Preview of the generated file name (mirrors the backend slug). */
+  testFileStem(): string {
+    const slug = (this.testName || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return slug || 'recorded_test';
+  }
+
   createRecordingSession(): void {
-    this.recordingSessionService.createRecordingSession(this.testName).subscribe({
+    const repository = this.repositories.find(r => r.id === this.selectedRepositoryId);
+    this.recordingSessionService.createRecordingSession({
+      name: this.testName,
+      description: this.testDescription,
+      repositoryId: repository?.id ?? null,
+      repositoryName: repository?.name ?? '',
+      folder: repository ? this.testFolder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : ''
+    }).subscribe({
       next: (session: Session) => {
+        const planPath = repository ? this.testPlanPath : null;
         this.testName = '';
         this.testDescription = '';
-        this.selectedRepositoryId = null;
+        this.testFolder = '';
+        this.testPlanPath = null;
+        if (planPath) {
+          this.recordingSessionService.setStructure(session, [], planPath).subscribe({
+            error: (error) => console.error('Error binding plan:', error)
+          });
+        }
         this.router.navigate(['/create-test', session.guid]);
+      },
+      error: (error) => console.error('Error creating session:', error)
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inserted steps (repository scripts / inline snippets)
+  // ---------------------------------------------------------------------------
+
+  itemKey(item: TimelineItem<IEvent>): string {
+    return item.kind === 'event' ? `e:${item.event.id}` : `i:${item.insert.id}`;
+  }
+
+  scriptTitle(path?: string): string {
+    return (path ?? '').split('/').pop()?.replace(/\.py$/i, '') || 'Script';
+  }
+
+  openPicker(side: InsertSide, event: IEvent | null, relativeTo?: StepInsert): void {
+    let anchorLabel: string;
+    if (relativeTo) {
+      anchorLabel = relativeTo.label || (relativeTo.kind === 'script' ? this.scriptTitle(relativeTo.scriptPath) : 'Python snippet');
+    } else {
+      const n = this.processedEvents.findIndex(e => e.id === event?.id) + 1;
+      anchorLabel = `step ${n} · ${this.eventTitle(event)}`;
+    }
+    this.picker = {
+      side,
+      anchorEventId: relativeTo ? undefined : event?.id,
+      relativeToInsertId: relativeTo?.id,
+      anchorLabel,
+      busy: false,
+      error: ''
+    };
+  }
+
+  closePicker(): void {
+    if (!this.picker?.busy) this.picker = null;
+  }
+
+  submitInsert(picked: PickedInsert): void {
+    const picker = this.picker;
+    if (!picker) return;
+    picker.busy = true;
+    picker.error = '';
+    this.recordingSessionService.addInsert(this.session, {
+      ...picked,
+      side: picker.side,
+      anchorEventId: picker.anchorEventId,
+      relativeToInsertId: picker.relativeToInsertId
+    }).subscribe({
+      next: () => {
+        this.picker = null;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        picker.busy = false;
+        picker.error = err?.error?.error ?? 'Failed to insert step.';
+        this.cdr.detectChanges();
       }
     });
   }
 
-  addStepBefore(index: number): void {
-    // TODO: open the "insert step" options for the position before this step.
+  removeInsert(insert: StepInsert): void {
+    this.recordingSessionService.removeInsert(this.session, insert.id).subscribe({
+      error: (error) => console.error('Error removing inserted step:', error)
+    });
   }
 
-  addStepAfter(index: number): void {
-    // TODO: open the "insert step" options for the position after this step.
+  // ---------------------------------------------------------------------------
+  // Sections + plan binding (persisted on the backend session, emitted as # thoth: comments)
+  // ---------------------------------------------------------------------------
+
+  setFilter(filter: StepFilter): void {
+    this.stepFilter = filter;
+    this.scheduleFlowUpdate();
+  }
+
+  filterCount(filter: StepFilter): number {
+    switch (filter) {
+      case 'recorded': return this.processedEvents.length;
+      case 'scripts': return this.session.status.inserts?.length ?? 0;
+      case 'sections': return this.session.status.sections?.length ?? 0;
+      default: return this.sectionedItems.length;
+    }
+  }
+
+  saveStructure(sections: Section[], planPath: string | null): void {
+    this.recordingSessionService.setStructure(this.session, sections, planPath).subscribe({
+      error: (error) => console.error('Error saving sections:', error)
+    });
+    this.scheduleFlowUpdate();
+  }
+
+  /** Loads the repository's plan list once and the bound plan whenever it changes. */
+  private syncPlans(session: Session): void {
+    const repoId = session.repositoryId;
+    if (repoId && this.plansForRepo !== repoId) {
+      this.plansForRepo = repoId;
+      this.workspaceHttpService.getTree(repoId).subscribe({
+        next: tree => {
+          this.planChoices = planOptions(tree);
+          this.cdr.detectChanges();
+        }
+      });
+    }
+    const planPath = session.status.planPath;
+    if (planPath === this.loadedPlanPath) return;
+    this.loadedPlanPath = planPath;
+    this.plan = null;
+    if (planPath && repoId) {
+      this.workspaceHttpService.getPlan(repoId, planPath).subscribe({
+        next: file => {
+          if (this.loadedPlanPath === planPath) {
+            this.plan = file.plan;
+            this.cdr.detectChanges();
+          }
+        },
+        error: (error) => console.error('Error loading plan:', error)
+      });
+    }
+  }
+
+  openGeneratedTest(): void {
+    const path = this.generatedTestPath ?? this.session.status.save?.path;
+    if (!this.session.repositoryId || !path) return;
+    this.router.navigate(['/repo', this.session.repositoryId], { queryParams: { path } });
   }
 
   /** Human-readable step title per event type. */
@@ -213,40 +447,102 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  /** Generate the Playwright (Python) test from the recorded events. */
+  /** Explicit generation (no-repository bundle); repository-bound tests auto-save. */
   generatedScript: string | null = null;
   bundlePath: string | null = null;
-  scriptCopied = false;
+  generatedTestPath: string | null = null;
 
   generateScript(): void {
     if (!this.session.guid) {
       return;
     }
-    this.recordingSessionService.generateScript(this.session.guid, this.session.name).subscribe({
+    this.recordingSessionService.generateScript(this.session.guid).subscribe({
       next: (result) => {
         this.generatedScript = result.script;
         this.bundlePath = result.bundlePath ?? null;
+        this.generatedTestPath = result.testPath ?? null;
+        this.setTab('code');
         this.cdr.detectChanges();
       },
       error: (error) => console.error('Error generating script:', error)
     });
   }
 
-  async copyScript(): Promise<void> {
-    if (!this.generatedScript) {
-      return;
+  saveNow(force: boolean): void {
+    if (force && !window.confirm('The test file was changed outside this session. Overwrite it with the recorded test?')) return;
+    this.recordingSessionService.saveNow(this.session, force).subscribe({
+      error: (error) => console.error('Error saving test:', error)
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Run (repository-bound sessions): save the live test, then run it with pytest
+  // ---------------------------------------------------------------------------
+
+  runStatus: JobStatus | null = null;
+  @ViewChild(TestRunComponent) private testRun?: TestRunComponent;
+
+  /** Flushes the debounced auto-save so the run uses the current recording. */
+  readonly prepareRun = (): Observable<string | null> =>
+    this.recordingSessionService.saveNow(this.session, false).pipe(
+      map(state => {
+        if (state.status !== 'saved' || !state.path) {
+          throw new Error(state.status === 'conflict'
+            ? 'The test file changed on disk — overwrite or reload it before running.'
+            : state.message || 'The test could not be saved.');
+        }
+        return state.path;
+      })
+    );
+
+  runTest(): void {
+    this.setTab('run');
+    this.cdr.detectChanges();
+    this.testRun?.run();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tabs: Steps | Code | Plan | Run
+  // ---------------------------------------------------------------------------
+
+  activeTab: 'steps' | 'code' | 'plan' | 'run' = 'steps';
+  /** Code changed while another tab was open. */
+  unseenCode = false;
+  private seenCodeVersion = 0;
+
+  setTab(tab: 'steps' | 'code' | 'plan' | 'run'): void {
+    this.activeTab = tab;
+    if (tab === 'code') {
+      this.unseenCode = false;
+      this.seenCodeVersion = this.session.status.code?.version ?? 0;
     }
-    try {
-      await navigator.clipboard.writeText(this.generatedScript);
-      this.scriptCopied = true;
-      setTimeout(() => {
-        this.scriptCopied = false;
-        this.cdr.detectChanges();
-      }, 2000);
-      this.cdr.detectChanges();
-    } catch (error) {
-      console.error('Error copying script:', error);
-    }
+    if (tab === 'steps') this.scheduleFlowUpdate();
+  }
+
+  private trackUnseenCode(): void {
+    const version = this.session.status.code?.version ?? 0;
+    if (this.activeTab === 'code') this.seenCodeVersion = version;
+    else if (version > this.seenCodeVersion && this.seenCodeVersion > 0) this.unseenCode = true;
+    else if (!this.seenCodeVersion) this.seenCodeVersion = version;
+  }
+
+  /** Recorded event ids in display order (section ranges refer to these). */
+  get eventOrder(): string[] {
+    return this.processedEvents.map(e => e.id);
+  }
+
+  planStepCount(): number {
+    return this.plan?.scenarios.reduce((n, s) => n + s.steps.length, 0) ?? 0;
+  }
+
+  planAssigned(): number {
+    const ids = new Set(this.plan?.scenarios.flatMap(s => s.steps.map(p => p.id)) ?? []);
+    return new Set(this.session.status.sections.filter(s => s.planStepId && ids.has(s.planStepId)).map(s => s.planStepId)).size;
+  }
+
+  openPlan(): void {
+    if (!this.session.repositoryId || !this.session.status.planPath) return;
+    this.router.navigate(['/repo', this.session.repositoryId], { queryParams: { path: this.session.status.planPath } });
   }
 
   stopSession(): void {
@@ -298,6 +594,8 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
       this.status = TestCreationStatus.SESSION_SETUP;
       this.session = new Session();
       this.processedEvents = [];
+      this.timeline = [];
+      this.sectionedItems = [];
       this.cdr.detectChanges();
       return;
     }
@@ -312,111 +610,33 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     this.session = session;
     this.status = this.deriveStatus(session);
     this.processSessionEvents(session);
+    this.timeline = mergeTimeline(this.processedEvents, session.status.inserts ?? []);
+    this.sectionedItems = this.timeline.map((item, index) => item.kind === 'event'
+      ? { key: `e:${item.event.id}`, ownerKey: item.event.id, kind: 'step' as const, data: { item, index } }
+      : { key: `i:${item.insert.id}`, ownerKey: this.processedEvents.some(e => e.id === item.insert.anchorEventId) ? item.insert.anchorEventId : `orphan:${item.insert.id}`, kind: item.insert.kind, data: { item, index } });
+    this.syncPlans(session);
+    this.trackUnseenCode();
     this.cdr.detectChanges();
     this.scheduleFlowUpdate();
   }
 
-  private scheduleFlowUpdate(): void {
-    if (this.flowRafId !== null) {
-      cancelAnimationFrame(this.flowRafId);
-    }
-    this.flowRafId = requestAnimationFrame(() => {
-      this.flowRafId = null;
-      this.updateFlowConnectors();
-    });
+  stepDelay(index: number): number {
+    return this.staggerSteps ? Math.min(index, 12) * 40 : 0;
   }
 
-  private updateFlowConnectors(): void {
-    const container = this.flowRef?.nativeElement;
-    if (!container) {
-      this.flowPath = '';
-      return;
+  private startStepStagger(): void {
+    this.staggerSteps = true;
+    if (this.staggerTimeout) {
+      clearTimeout(this.staggerTimeout);
     }
-
-    this.ensureFlowObserved(container);
-
-    const cards = Array.from(container.querySelectorAll<HTMLElement>('.step-card'));
-    this.flowWidth = container.clientWidth;
-    this.flowHeight = container.clientHeight;
-
-    if (cards.length < 2) {
-      this.flowPath = '';
-      this.cdr.detectChanges();
-      return;
-    }
-
-    const origin = container.getBoundingClientRect();
-    const boxes = cards.map(el => {
-      const r = el.getBoundingClientRect();
-      return {
-        left: r.left - origin.left,
-        right: r.right - origin.left,
-        top: r.top - origin.top,
-        bottom: r.bottom - origin.top,
-        cx: r.left - origin.left + r.width / 2,
-        cy: r.top - origin.top + r.height / 2
-      };
-    });
-
-    let d = '';
-    for (let i = 0; i < boxes.length - 1; i++) {
-      const a = boxes[i];
-      const b = boxes[i + 1];
-      const sameRow = Math.abs(a.cy - b.cy) < 4;
-
-      if (sameRow) {
-        // Straight dotted connector across the column gap.
-        d += this.roundedPath([[a.right, a.cy], [b.left, b.cy]], 10);
-      } else {
-        // Wrap: drop into the row gap, run across to the next row's first card.
-        const midY = (a.bottom + b.top) / 2;
-        d += this.roundedPath(
-          [[a.cx, a.bottom], [a.cx, midY], [b.cx, midY], [b.cx, b.top]],
-          10
-        );
-      }
-    }
-
-    this.flowPath = d.trim();
-    this.cdr.detectChanges();
+    this.staggerTimeout = setTimeout(() => {
+      this.staggerSteps = false;
+      this.staggerTimeout = null;
+    }, 800);
   }
 
-  private ensureFlowObserved(el: HTMLElement): void {
-    if (!this.flowResizeObserver || el === this.observedFlowEl) {
-      return;
-    }
-    if (this.observedFlowEl) {
-      this.flowResizeObserver.unobserve(this.observedFlowEl);
-    }
-    this.flowResizeObserver.observe(el);
-    this.observedFlowEl = el;
-  }
-
-  private roundedPath(points: number[][], radius: number): string {
-    if (points.length < 2) {
-      return '';
-    }
-    const round = (n: number) => Math.round(n * 100) / 100;
-    let d = `M ${round(points[0][0])} ${round(points[0][1])} `;
-
-    for (let i = 1; i < points.length - 1; i++) {
-      const [x0, y0] = points[i - 1];
-      const [x1, y1] = points[i];
-      const [x2, y2] = points[i + 1];
-      const len1 = Math.hypot(x1 - x0, y1 - y0) || 1;
-      const len2 = Math.hypot(x2 - x1, y2 - y1) || 1;
-      const r1 = Math.min(radius, len1 / 2);
-      const r2 = Math.min(radius, len2 / 2);
-      const ix = x1 - ((x1 - x0) / len1) * r1;
-      const iy = y1 - ((y1 - y0) / len1) * r1;
-      const ox = x1 + ((x2 - x1) / len2) * r2;
-      const oy = y1 + ((y2 - y1) / len2) * r2;
-      d += `L ${round(ix)} ${round(iy)} Q ${round(x1)} ${round(y1)} ${round(ox)} ${round(oy)} `;
-    }
-
-    const last = points[points.length - 1];
-    d += `L ${round(last[0])} ${round(last[1])} `;
-    return d;
+  scheduleFlowUpdate(): void {
+    this.flow?.schedule();
   }
 
   private deriveStatus(session: Session): TestCreationStatus {

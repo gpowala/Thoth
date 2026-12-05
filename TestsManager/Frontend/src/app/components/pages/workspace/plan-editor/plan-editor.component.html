@@ -1,0 +1,76 @@
+@if (loading && !draft) {
+  <div class="pe-loading"><span class="skeleton" style="width: 40%"></span><span class="skeleton" style="width: 70%"></span><span class="skeleton" style="width: 55%"></span></div>
+} @else if (draft) {
+  <div class="pe">
+    <div class="pe-meta">
+      <div class="field">
+        <label for="peFeature">Feature</label>
+        <input id="peFeature" class="input pe-feature" [(ngModel)]="draft.feature" placeholder="What is this plan about?">
+      </div>
+      <div class="field">
+        <label for="peDescription">Description <span class="field-optional">optional</span></label>
+        <textarea id="peDescription" class="textarea pe-description" rows="2" [(ngModel)]="draft.description"
+          placeholder="As a … I want … so that …"></textarea>
+      </div>
+    </div>
+
+    <div class="pe-scenarios" cdkDropListGroup>
+      @for (scenario of draft.scenarios; track scenario.id; let si = $index) {
+        <div class="pe-scenario card">
+          <div class="pe-scenario-head">
+            <select class="select pe-kind" [(ngModel)]="scenario.kind" aria-label="Scenario kind">
+              @for (k of scenarioKinds; track k) { <option [value]="k">{{ k }}</option> }
+            </select>
+            <input class="pe-scenario-name" [(ngModel)]="scenario.name" placeholder="Scenario name" aria-label="Scenario name">
+            <span class="pe-id" title="Stable scenario id">{{ scenario.id }}</span>
+            <button type="button" class="icon-btn borderless tiny danger" (click)="removeScenario(si)" title="Remove scenario"><mat-icon>delete_outline</mat-icon></button>
+          </div>
+
+          <div class="pe-steps" cdkDropList [cdkDropListData]="scenario.steps" (cdkDropListDropped)="drop($event)">
+            @for (step of scenario.steps; track step.id; let i = $index) {
+              <div class="pe-step" cdkDrag [cdkDragData]="step" [class]="kwClass(step.keyword)">
+                <div class="pe-step-placeholder" *cdkDragPlaceholder></div>
+                <mat-icon class="pe-handle" cdkDragHandle title="Drag to reorder">drag_indicator</mat-icon>
+                <select class="kw-select" [class]="kwClass(step.keyword)" [(ngModel)]="step.keyword" aria-label="Keyword">
+                  @for (k of keywords; track k) { <option [value]="k">{{ k }}</option> }
+                </select>
+                <input class="pe-step-text" [attr.data-step]="step.id" [(ngModel)]="step.text" placeholder="Describe the step…"
+                  (keydown)="onStepKeydown($event, scenario, i)" aria-label="Step text">
+                @if (usage[step.id]?.length; as used) {
+                  <span class="pe-usage tabular" [title]="usageTitle(step.id)"><mat-icon>link</mat-icon>{{ used }}</span>
+                } @else {
+                  <span class="pe-unused" [title]="usageTitle(step.id)">unassigned</span>
+                }
+                <span class="pe-id" title="Stable step id (referenced by tests)">{{ step.id }}</span>
+                <button type="button" class="icon-btn borderless tiny danger pe-step-remove" (click)="removeStep(scenario, i)" title="Remove step"><mat-icon>close</mat-icon></button>
+              </div>
+            } @empty {
+              <div class="pe-steps-empty">Drop steps here or add one below.</div>
+            }
+          </div>
+          <button type="button" class="pe-add-step" (click)="addStep(scenario)"><mat-icon>add</mat-icon>Add step</button>
+        </div>
+      }
+    </div>
+
+    <button type="button" class="btn btn-ghost pe-add-scenario" (click)="addScenario()"><mat-icon>playlist_add</mat-icon>Add scenario</button>
+
+    @if (error) {
+      <div class="pe-error"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+    }
+
+    <div class="pe-footer">
+      <span class="pe-hint">
+        <span class="kbd">Enter</span> new step · <span class="kbd">Alt</span>+<span class="kbd">↑</span>/<span class="kbd">↓</span> move ·
+        <span class="kbd">Backspace</span> on empty deletes · <span class="kbd">Ctrl</span>+<span class="kbd">S</span> save
+      </span>
+      <span class="pe-spacer"></span>
+      <button type="button" class="btn btn-ghost" (click)="revert()" [disabled]="!dirty || saving">Revert</button>
+      <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!dirty || saving">
+        <mat-icon>save</mat-icon>{{ saving ? 'Saving…' : 'Save plan' }}
+      </button>
+    </div>
+  </div>
+} @else if (error) {
+  <div class="pe-error"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+}

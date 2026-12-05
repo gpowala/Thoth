@@ -5,7 +5,7 @@
 // separate child process, and serves the Frontend build output through the
 // privileged app:// protocol. Neither Backend nor Frontend knows about Electron;
 // the only coupling points are:
-//   - Backend env vars: PORT, THOTH_DATA_DIR
+//   - Backend env vars: PORT, THOTH_DATA_DIR, THOTH_PYTHON_DIR (install.bat, thoth_visual.py, ...)
 //   - Frontend runtime config: /config.json (overridden here with the real backend URL)
 //   - Optional window.thothDesktop bridge (see preload.js)
 
@@ -40,6 +40,7 @@ function resolveLayout() {
         return {
             backendDir: path.join(res, 'backend'),
             frontendDir: path.join(res, 'frontend'),
+            pythonDir: path.join(res, 'python'),
             nodeExe: path.join(res, 'node', nodeName)
         };
     }
@@ -50,6 +51,7 @@ function resolveLayout() {
     return {
         backendDir: path.join(testsManagerDir, 'Backend'),
         frontendDir: path.join(testsManagerDir, 'Frontend', 'dist', 'thot-test-manager', 'browser'),
+        pythonDir: path.join(testsManagerDir, 'python'),
         nodeExe: process.env.THOTH_NODE || (fs.existsSync(bundledNode) ? bundledNode : 'node')
     };
 }
@@ -83,11 +85,13 @@ function startBackend(layout, port, log) {
     }
 
     const dataDir = app.getPath('userData');
-    log.write(`\n=== ${new Date().toISOString()} starting backend: ${layout.nodeExe} ${serverJs} (PORT=${port}, THOTH_DATA_DIR=${dataDir})\n`);
+    log.write(`\n=== ${new Date().toISOString()} starting backend: ${layout.nodeExe} ${serverJs} (PORT=${port}, THOTH_DATA_DIR=${dataDir}, THOTH_PYTHON_DIR=${layout.pythonDir})\n`);
 
+    // The Python venv defaults to %LOCALAPPDATA%\Thoth\venv (same default as python\install.bat);
+    // THOTH_VENV in the environment overrides it for both.
     const child = spawn(layout.nodeExe, [serverJs], {
         cwd: layout.backendDir,
-        env: { ...process.env, PORT: String(port), THOTH_DATA_DIR: dataDir },
+        env: { ...process.env, PORT: String(port), THOTH_DATA_DIR: dataDir, THOTH_PYTHON_DIR: layout.pythonDir },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true
     });
@@ -235,6 +239,54 @@ async function runSmokeTest() {
     return ok;
 }
 
+function getJson(url) {
+    return new Promise((resolve, reject) => {
+        const req = http.get(url, (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => { body += chunk; });
+            res.on('end', () => {
+                try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
+            });
+        });
+        req.on('error', reject);
+        req.setTimeout(30_000, () => req.destroy(new Error('timeout')));
+    });
+}
+
+/**
+ * Startup check of the Python environment used to run recorded tests (python\install.bat).
+ * Non-blocking: offers to open the Configuration page, where it can be installed/repaired.
+ */
+async function checkPythonEnvironment(log) {
+    let status;
+    try {
+        status = await getJson(`${backendUrl}/python/status`);
+    } catch (error) {
+        log.write(`[desktop] python status check failed: ${error.message}\n`);
+        return;
+    }
+    log.write(`[desktop] python: ${status.python.found ? status.python.version : 'not found'}, venv: ${status.venv.present ? status.venv.path : 'missing'}, ready: ${status.ready}\n`);
+    const dismissed = path.join(app.getPath('userData'), 'python-check-dismissed');
+    if (status.ready || fs.existsSync(dismissed) || !mainWindow) return;
+
+    const detail = !status.python.found
+        ? 'Python 3.9 or newer was not found. Install it from https://www.python.org/downloads/ (tick "Add python.exe to PATH"), then use Configuration > Python environment > Install / repair.'
+        : `The Python environment for running tests is not set up yet (${status.venv.path}). Use Configuration > Python environment > Install / repair.`;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Thoth Tests Manager',
+        message: 'Running recorded tests needs a Python environment',
+        detail,
+        buttons: ['Open Configuration', 'Later', "Don't remind me"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+    });
+    if (response === 0) await mainWindow.loadURL(`${APP_ORIGIN}/configuration`);
+    if (response === 2) fs.writeFileSync(dismissed, new Date().toISOString());
+}
+
 async function bootstrap() {
     const layout = resolveLayout();
     const log = openLogStream();
@@ -256,6 +308,7 @@ async function bootstrap() {
     registerFrontendProtocol(layout.frontendDir);
     createWindow();
     await mainWindow.loadURL(`${APP_ORIGIN}/`);
+    if (!SMOKE_TEST) checkPythonEnvironment(log).catch((error) => log.write(`[desktop] python check: ${error.message}\n`));
 
     if (SMOKE_TEST) {
         const ok = await runSmokeTest();

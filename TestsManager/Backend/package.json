@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node dist/server.js",
     "build": "tsc",
+    "test": "node --require ts-node/register/transpile-only --test test/**/*.test.ts",
     "dev": "nodemon --watch src --ext ts,json --exec \"npx ts-node src/server.ts\""
   },
   "author": "",

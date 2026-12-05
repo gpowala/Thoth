@@ -3,7 +3,10 @@ setlocal enableextensions
 
 rem ============================================================
 rem  Thot Tests Manager - desktop app build
-rem  Builds Backend + Frontend and packages them with Electron.
+rem  Builds Backend + Frontend and packages them with Electron,
+rem  bundling python\ (install.bat, run-test.bat, thoth_visual.py).
+rem  The NSIS installer checks for Python 3.9+ and runs install.bat
+rem  (see Desktop\installer\installer.nsh).
 rem
 rem  Usage: build-desktop.bat [dist^|pack]
 rem    dist  (default) installer + portable .exe in Desktop\release
