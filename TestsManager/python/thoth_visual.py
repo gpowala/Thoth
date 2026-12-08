@@ -1,4 +1,4 @@
-# thoth:lib name=thoth_visual version=3
+# thoth:lib name=thoth_visual version=4
 """Thoth visual helpers - image-anchored interaction for canvas/iframe content.
 
 Used by tests generated with Thoth Tests Manager; the copy in <repo>/thot/lib/
@@ -13,9 +13,16 @@ Matching strategy for `locate` / `visual_click` (retried until `timeout`):
   3. ORB feature matching (optional) - tolerates small rotations/distortions.
 Coordinates returned to Playwright are CSS pixels (screenshot px / DPR).
 
-On failure, actual/expected/heatmap/diff images are written to the results
-folder (see `set_results_dir`, default ./thoth-results) and listed in the
-AssertionError message.
+On failure, images are written to the results folder (see `set_results_dir`,
+default ./thoth-results) and listed in the AssertionError message:
+  <name>-expected.png  the baseline / recorded crop
+  <name>-actual.png    what was found, resized to the expected size
+  <name>-diff.png      Playwright-style diff (differences in red over the faded expected)
+  <name>-compare.png   expected | actual | heat diff side by side
+  <name>-page.png      the whole page (match area outlined)
+  <name>-heatmap.png   where the template matched best (locate failures)
+Every check (passed or failed) is also reported to an optional listener
+(`set_check_listener`) - used by the HTML report plugin (thoth_report.py).
 """
 import os
 import re
@@ -26,7 +33,7 @@ import numpy as np
 
 __all__ = [
     "locate", "visual_click", "wait_for_visual_state", "visual_assert",
-    "region_score", "find_template", "set_results_dir", "run_script",
+    "region_score", "find_template", "set_results_dir", "run_script", "set_check_listener",
 ]
 
 #: Scale factors tried around the expected scale (template size multipliers).
@@ -40,6 +47,35 @@ ORB_MIN_INLIERS = 8
 ORB_MIN_RATIO = 0.5
 
 _results_dir = None
+_check_listener = None
+
+
+def set_check_listener(listener):
+    """`listener(record)` is called after every visual check (None to stop).
+
+    record = {kind, name, baseline, threshold, score, method, passed, error,
+              images: {expected, actual, diff, compare, page, heatmap}}"""
+    global _check_listener
+    _check_listener = listener
+
+
+def _report_check(kind, baseline_path, threshold, score, passed, method=None, images=None, error=None):
+    if _check_listener is None:
+        return
+    try:
+        _check_listener({
+            "kind": kind,
+            "name": _artifact_base(baseline_path),
+            "baseline": os.path.abspath(baseline_path),
+            "threshold": float(threshold),
+            "score": None if score is None else round(float(score), 4),
+            "method": method,
+            "passed": bool(passed),
+            "error": error,
+            "images": images or {},
+        })
+    except Exception:  # a reporting problem must never fail the test
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +92,15 @@ def _results_path(name):
     folder = _results_dir or os.environ.get("THOTH_RESULTS_DIR") or os.path.join(os.getcwd(), "thoth-results")
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, name)
+
+
+def _shown(path):
+    """`path` relative to the working directory when inside it (shorter messages)."""
+    try:
+        rel = os.path.relpath(path)
+        return path if rel.startswith("..") else rel.replace(os.sep, "/")
+    except ValueError:  # another drive
+        return path
 
 
 def _artifact_base(path):
@@ -276,25 +321,53 @@ def _heatmap(best, shape):
 
 
 def _save_locate_failure(template_path, screen, template, best):
+    """Failure images of `locate`; returns {kind: path}."""
     base = _artifact_base(template_path)
     annotated = screen.copy()
+    crop = None
     if best is not None:
         x, y, w, h = [int(round(v)) for v in best.box]
         cv2.rectangle(annotated, (x, y), (x + w, y + h), (0, 0, 255), 2)
         cv2.putText(annotated, "best %s %.2f" % (best.method, best.score), (x, max(12, y - 6)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1, cv2.LINE_AA)
-    paths = [_write(_results_path(base + "-actual.png"), annotated),
-             _write(_results_path(base + "-expected.png"), template)]
+        crop = screen[max(0, y):y + h, max(0, x):x + w]
+        if not crop.size:
+            crop = None
+    th, tw = template.shape[:2]
+    # The best candidate at the template's size (or the top-left area when there is none).
+    actual = cv2.resize(crop, (tw, th), interpolation=cv2.INTER_AREA) if crop is not None else _fit(screen, tw, th)
+    images = {
+        "expected": _write(_results_path(base + "-expected.png"), template),
+        "actual": _write(_results_path(base + "-actual.png"), actual),
+        "diff": _write(_results_path(base + "-diff.png"), _pw_diff(actual, template)),
+        "compare": _write(_results_path(base + "-compare.png"), _diff_image(actual, template)),
+        "page": _write(_results_path(base + "-page.png"), annotated),
+    }
     heat = _heatmap(best, screen.shape)
     if heat is not None:
-        paths.append(_write(_results_path(base + "-heatmap.png"), cv2.addWeighted(screen, 0.35, heat, 0.65, 0)))
-    if best is not None and best.method != "features":
-        x, y, w, h = [int(round(v)) for v in best.box]
-        crop = screen[max(0, y):y + h, max(0, x):x + w]
-        if crop.size:
-            expected = cv2.resize(template, (crop.shape[1], crop.shape[0]))
-            paths.append(_write(_results_path(base + "-diff.png"), _diff_image(crop, expected)))
-    return paths
+        images["heatmap"] = _write(_results_path(base + "-heatmap.png"), cv2.addWeighted(screen, 0.35, heat, 0.65, 0))
+    return images
+
+
+def _fit(img, width, height):
+    """`img` cropped/padded to width x height (top-left anchored)."""
+    out = np.zeros((height, width, 3), np.uint8)
+    src = img if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    h, w = min(height, src.shape[0]), min(width, src.shape[1])
+    out[:h, :w] = src[:h, :w]
+    return out
+
+
+def _pw_diff(actual, expected, tolerance=24):
+    """Playwright-style diff image: the expected image faded, differing pixels in red."""
+    if actual.shape[:2] != expected.shape[:2]:
+        actual = cv2.resize(actual, (expected.shape[1], expected.shape[0]), interpolation=cv2.INTER_AREA)
+    a = actual if actual.ndim == 3 else cv2.cvtColor(actual, cv2.COLOR_GRAY2BGR)
+    e = expected if expected.ndim == 3 else cv2.cvtColor(expected, cv2.COLOR_GRAY2BGR)
+    faded = cv2.cvtColor(cv2.cvtColor(e, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    out = (255 - (255 - faded.astype(np.float32)) * 0.15).astype(np.uint8)
+    out[cv2.absdiff(a, e).max(axis=2) > tolerance] = (0, 0, 255)
+    return out
 
 
 def _diff_image(actual, expected):
@@ -308,7 +381,8 @@ def _diff_image(actual, expected):
 # Public API (used by generated tests)
 # ---------------------------------------------------------------------------
 
-def locate(page, template_path, threshold=0.8, timeout=10.0, hint=None, use_edges=True, use_features=True):
+def locate(page, template_path, threshold=0.8, timeout=10.0, hint=None, use_edges=True, use_features=True,
+           _kind="visual locate"):
     """Finds a recorded crop on the live page; returns its center in CSS pixels.
 
     Retries until found or `timeout` seconds pass, so it doubles as a wait.
@@ -325,19 +399,23 @@ def locate(page, template_path, threshold=0.8, timeout=10.0, hint=None, use_edge
         match, candidate = find_template(screen, template, threshold, expected, _hint_center(hint, dpr),
                                          use_edges=use_edges, use_features=use_features)
         if match is not None:
+            _report_check(_kind, template_path, threshold, match.score, True, match.method)
             return match.x / dpr, match.y / dpr
         if candidate is not None and (best is None or candidate.score > best.score):
             best = candidate
         if time.time() >= deadline:
             break
         page.wait_for_timeout(250)
-    paths = _save_locate_failure(template_path, screen, template, best)
-    raise AssertionError(
-        "visual target not found (best %s score %.3f < %.3f): %s\nfailure images:\n  %s" % (
-            best.method if best else "-", best.score if best else 0.0, threshold, template_path, "\n  ".join(paths)))
+    images = _save_locate_failure(template_path, screen, template, best)
+    message = "visual target not found (best %s score %.3f < %.3f): %s" % (
+        best.method if best else "-", best.score if best else 0.0, threshold, _shown(template_path))
+    _report_check(_kind, template_path, threshold, best.score if best else None, False,
+                  best.method if best else None, images, message)
+    raise AssertionError("%s\nfailure images:\n  %s" % (message, "\n  ".join(images.values())))
 
 
 def visual_click(page, template_path, threshold=0.8, timeout=10.0, hint=None, **options):
+    options.setdefault("_kind", "visual click")
     x, y = locate(page, template_path, threshold, timeout, hint=hint, **options)
     page.mouse.click(x, y)
     return x, y
@@ -357,7 +435,7 @@ def region_score(actual, baseline):
     return max(0.0, min(corr, 1.0)) * 0.8 + pixel * 0.2
 
 
-def _region_loop(page, clip, baseline_path, threshold, timeout, label):
+def _region_loop(page, clip, baseline_path, threshold, timeout, label, kind):
     baseline = _load(baseline_path)
     deadline = time.time() + max(0.0, timeout)
     score, actual = 0.0, None
@@ -365,6 +443,7 @@ def _region_loop(page, clip, baseline_path, threshold, timeout, label):
         actual = _screenshot(page, clip=clip)
         score = region_score(actual, baseline)
         if score >= threshold:
+            _report_check(kind, baseline_path, threshold, score, True, "region")
             return score
         if time.time() >= deadline:
             break
@@ -375,24 +454,26 @@ def _region_loop(page, clip, baseline_path, threshold, timeout, label):
     dpr = _dpr(page)
     x, y = int(clip["x"] * dpr), int(clip["y"] * dpr)
     cv2.rectangle(full, (x, y), (x + int(clip["width"] * dpr), y + int(clip["height"] * dpr)), (0, 0, 255), 2)
-    paths = [
-        _write(_results_path(base + "-actual.png"), actual),
-        _write(_results_path(base + "-expected.png"), baseline),
-        _write(_results_path(base + "-diff.png"), _diff_image(resized, baseline)),
-        _write(_results_path(base + "-page.png"), full),
-    ]
-    raise AssertionError("%s (score %.3f < %.3f): %s\nfailure images:\n  %s" % (
-        label, score, threshold, baseline_path, "\n  ".join(paths)))
+    images = {
+        "expected": _write(_results_path(base + "-expected.png"), baseline),
+        "actual": _write(_results_path(base + "-actual.png"), resized),
+        "diff": _write(_results_path(base + "-diff.png"), _pw_diff(resized, baseline)),
+        "compare": _write(_results_path(base + "-compare.png"), _diff_image(resized, baseline)),
+        "page": _write(_results_path(base + "-page.png"), full),
+    }
+    message = "%s (score %.3f < %.3f): %s" % (label, score, threshold, _shown(baseline_path))
+    _report_check(kind, baseline_path, threshold, score, False, "region", images, message)
+    raise AssertionError("%s\nfailure images:\n  %s" % (message, "\n  ".join(images.values())))
 
 
 def wait_for_visual_state(page, clip, baseline_path, threshold=0.95, timeout=15.0):
     """Polls a region (CSS px clip) until it matches the baseline."""
-    return _region_loop(page, clip, baseline_path, threshold, timeout, "visual state not reached")
+    return _region_loop(page, clip, baseline_path, threshold, timeout, "visual state not reached", "visual state")
 
 
 def visual_assert(page, clip, baseline_path, threshold=0.95, timeout=5.0):
     """Asserts a region matches the baseline (retrying briefly for late renders)."""
-    return _region_loop(page, clip, baseline_path, threshold, timeout, "region does not match baseline")
+    return _region_loop(page, clip, baseline_path, threshold, timeout, "region does not match baseline", "visual assert")
 
 
 def run_script(page, script_path, **params):

@@ -71,7 +71,7 @@
         <div class="config-section-hint">
           Recorded tests run with <code>pytest</code>, Playwright and OpenCV (visual element matching) in a dedicated
           virtual environment. <strong>Install / repair</strong> runs <code>install.bat</code>: it checks for Python 3.9+,
-          creates the venv, installs <code>requirements.txt</code> and the Chromium browser.
+          creates the venv, installs <code>requirements.txt</code>, the Chromium browser and the Playwright HTML report runner.
         </div>
       </div>
 
@@ -121,7 +121,19 @@
                 Chromium {{ python.browser.chromium ? 'installed' : 'not installed' }}
                 <code class="py-path" [title]="python.browser.path">{{ python.browser.path }}</code>
               </span>
-            </div>
+            </div>            @if (python.report; as report) {
+              <div class="py-row" data-report-row>
+                <span class="py-check" [class.ok]="report.installed"><mat-icon>{{ report.installed ? 'check' : 'close' }}</mat-icon></span>
+                <span class="py-label">HTML reports</span>
+                <span class="py-value">
+                  @if (report.installed) {
+                    Playwright Test {{ report.version }} <span class="py-dim">· every run writes a Playwright HTML report with traces</span>
+                  } @else {
+                    <span class="py-warn">report runner not installed</span> <span class="py-dim">— Install / repair sets it up (needs Node.js and npm)</span>
+                  }
+                </span>
+              </div>
+            }
           </div>
         }
 

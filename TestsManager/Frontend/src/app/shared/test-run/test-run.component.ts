@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, Subscription, of } from 'rxjs';
-import { JobStatus, JobSummary, PythonStatus } from '../../models/python';
+import { JobStatus, JobSummary, PythonStatus, RunReport, RunReportTest } from '../../models/python';
 import { PythonHttpService } from '../../services/python-http-service';
 import { JobOutputComponent } from '../job-output/job-output.component';
 
@@ -22,9 +22,18 @@ export function toArtifact(path: string, url: string): RunArtifact {
   return { path, name, kind: (match?.[1].toLowerCase() as RunArtifact['kind']) ?? 'other', url };
 }
 
+/** Visual checks of a report test: "2 visual checks · 1 failed". */
+export function checksLabel(test: RunReportTest): string {
+  const total = test.checks?.length ?? 0;
+  if (!total) return '';
+  const failed = test.checks.filter(c => !c.passed).length;
+  return `${total} visual ${total === 1 ? 'check' : 'checks'}${failed ? ` · ${failed} failed` : ''}`;
+}
+
 /**
  * Runs a repository test with the Thoth Python environment (pytest) and streams the output.
- * Failure images written by thoth_visual (expected / actual / diff / heatmap) are shown below.
+ * Every run writes a Playwright HTML report (Open report / Open trace); failure images
+ * written by thoth_visual (expected / actual / diff / heatmap) are shown below.
  */
 @Component({
   selector: 'app-test-run',
@@ -50,6 +59,10 @@ export class TestRunComponent implements OnInit, OnChanges, OnDestroy {
   job: JobSummary | null = null;
   lines: string[] = [];
   artifacts: RunArtifact[] = [];
+  /** Playwright HTML report of the latest run of this test (this session's or an earlier one). */
+  report: RunReport | null = null;
+  reportFromEarlierRun = false;
+  readonly checksLabel = checksLabel;
   preview: RunArtifact | null = null;
   starting = false;
   error: string | null = null;
@@ -67,6 +80,35 @@ export class TestRunComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit(): void {
     this.refreshPython();
+    this.loadLastReport();
+  }
+
+  /** Last report written for this test (so it can be opened after a reload). */
+  private loadLastReport(): void {
+    const repositoryId = this.repositoryId;
+    const path = this.path;
+    if (!repositoryId || !path) return;
+    this.pythonService.reports(repositoryId, path, 1).subscribe({
+      next: reports => {
+        if (this.repositoryId !== repositoryId || this.path !== path || this.job) return;
+        this.report = reports.find(r => r.report) ?? null;
+        this.reportFromEarlierRun = !!this.report;
+        this.cdr.markForCheck();
+      },
+      error: () => undefined
+    });
+  }
+
+  get reportUrl(): string | null {
+    return this.report && this.repositoryId ? this.pythonService.reportUrl(this.repositoryId, this.report.dir) : null;
+  }
+
+  traceUrl(test: RunReportTest): string | null {
+    return this.report && this.repositoryId && test.trace ? this.pythonService.traceUrl(this.repositoryId, this.report.dir, test.trace) : null;
+  }
+
+  get reportUnavailable(): boolean {
+    return !!this.python && !!this.python.report && !this.python.report.installed;
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -78,9 +120,11 @@ export class TestRunComponent implements OnInit, OnChanges, OnDestroy {
       this.lines = [];
       this.pending = [];
       this.artifacts = [];
+      this.report = null;
       this.error = null;
       this.preview = null;
       this.starting = false;
+      this.loadLastReport();
     }
   }
 
@@ -158,6 +202,7 @@ export class TestRunComponent implements OnInit, OnChanges, OnDestroy {
     this.job = job;
     this.lines = [];
     this.artifacts = [];
+    this.report = null;
     this.statusChange.emit(job.status);
     this.stream?.unsubscribe();
     this.stream = this.pythonService.streamJob(job.id).subscribe({
@@ -173,6 +218,9 @@ export class TestRunComponent implements OnInit, OnChanges, OnDestroy {
           this.flush();
           this.job = event.summary;
           this.artifacts = this.collectArtifacts(event.summary);
+          const report = event.summary.result?.report;
+          this.report = report?.report ? report : null;
+          this.reportFromEarlierRun = false;
           this.statusChange.emit(event.summary.status);
           this.refreshPython();
         }

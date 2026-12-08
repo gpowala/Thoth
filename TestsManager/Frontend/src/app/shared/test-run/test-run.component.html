@@ -59,10 +59,53 @@
         <div class="tr-empty-title">Run this test locally</div>
         <div class="tr-empty-hint">
           Uses <code>pytest</code> with Playwright and <code>thoth_visual</code> in the Thoth Python environment.
-          Failure screenshots, diffs and heatmaps appear here.
+          Every run writes a Playwright HTML report with steps by section, visual diffs and the trace.
         </div>
       </div>
     </div>
+  }
+
+  @if (report && !running) {
+    <div class="tr-report anim-rise" data-run-report>
+      <div class="tr-report-head">
+        <span class="tr-report-icon"><mat-icon>assessment</mat-icon></span>
+        <div class="tr-report-meta">
+          <div class="tr-report-title">Playwright report</div>
+          <div class="tr-report-sub tabular">
+            {{ reportFromEarlierRun ? 'Last run' : 'This run' }} · {{ report.dir.replace('_', ' ') }}
+            @if (report.durationMs) { · {{ (report.durationMs / 1000).toFixed(1) }} s }
+          </div>
+        </div>
+        <span class="tr-spacer"></span>
+        @if (reportUrl) {
+          <a class="btn btn-primary" [href]="reportUrl" target="_blank" rel="noopener" data-open-report
+            title="Steps by section, visual mismatches (expected / actual / diff / slider) and the trace">
+            <mat-icon>open_in_new</mat-icon>Open report
+          </a>
+        }
+      </div>
+      <div class="tr-report-tests">
+        @for (t of report.tests; track t.nodeid; let i = $index) {
+          <div class="tr-report-test" [class]="'tr-report-test ' + t.status" [style.animation-delay.ms]="i * 40">
+            <span class="tr-status-dot" [title]="t.status"></span>
+            <div class="tr-report-test-main">
+              <div class="tr-report-test-title">{{ t.title }}
+                @if (checksLabel(t)) { <span class="tr-report-checks">{{ checksLabel(t) }}</span> }
+              </div>
+              @if (t.error) { <div class="tr-report-error" [title]="t.error">{{ t.error }}</div> }
+            </div>
+            @if (t.duration !== null) { <span class="tr-report-dur tabular">{{ t.duration.toFixed(1) }} s</span> }
+            @if (traceUrl(t); as url) {
+              <a class="btn btn-ghost tr-trace" [href]="url" target="_blank" rel="noopener" data-open-trace title="Playwright trace viewer (actions grouped by section)">
+                <mat-icon>timeline</mat-icon>Open trace
+              </a>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (reportUnavailable && job && !running) {
+    <div class="tr-note"><mat-icon>info</mat-icon>No HTML report: the report runner is not installed. Run Install / repair on the Configuration page (needs Node.js).</div>
   }
 
   @if (artifacts.length) {

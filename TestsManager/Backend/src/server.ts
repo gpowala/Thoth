@@ -13,6 +13,7 @@ import { RepositoryScanner, ThotLayout, ensureThotLayout } from './thoth/reposit
 import { JobManager } from './python/jobs';
 import { createAiProxy } from './ai/ai-proxy';
 import { pythonStatus, resolveArtifact, startInstall, startTestRun } from './python/python-service';
+import { listReports, resolveReportFile } from './python/report-service';
 import {
     WorkspaceError,
     createFolder,
@@ -1056,6 +1057,29 @@ app.get('/jobs/:id/stream', (req: Request, res: Response) => {
         job.off('line', onLine);
         job.off('done', onDone);
     });
+});
+
+// Playwright HTML reports of test runs (thot/reports/<run>/index.html, trace viewer, traces).
+// Served over HTTP because the report's trace viewer needs a service worker.
+app.get('/reports/:repositoryId/*', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.params.repositoryId);
+        const file = resolveReportFile(layout, (req.params as Record<string, string>)[0]);
+        if (!file) return res.status(404).send('Not found');
+        if (/\.html$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(file);
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+app.get('/workspace/reports', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.json(listReports(layout, (req.query.target as string) || undefined).slice(0, Number(req.query.limit) || 20));
+    } catch (error) {
+        sendError(res, error);
+    }
 });
 
 // Failure images (thoth-results) of a test run.

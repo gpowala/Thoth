@@ -52,24 +52,28 @@ export function writeVersionedFile(abs: string, content: string): boolean {
 }
 
 export const thothVisualSource = () => readPythonResource('thoth_visual.py');
+export const thothReportSource = () => readPythonResource('thoth_report.py');
 export const conftestSource = () => readPythonResource('thoth_conftest.py');
 export const pytestIniSource = () => readPythonResource('thoth_pytest.ini');
 export const requirementsSource = () => readPythonResource('requirements.txt');
 
 export const THOT_GITIGNORE = `# Written by Thoth Tests Manager
 thoth-results/
+reports/
 __pycache__/
 .pytest_cache/
 `;
 
 /**
  * Python support files a repository's thot/ folder needs to run tests:
- * lib/thoth_visual.py, conftest.py (page fixture), pytest.ini and .gitignore.
+ * lib/thoth_visual.py, lib/thoth_report.py (HTML report support), conftest.py (page fixture),
+ * pytest.ini and .gitignore.
  * Missing files are created; Thoth-generated ones are upgraded; user files kept.
  */
 export function ensurePythonSupport(thotDir: string, libDir: string): void {
     try {
         writeVersionedFile(path.join(libDir, 'thoth_visual.py'), thothVisualSource());
+        writeVersionedFile(path.join(libDir, 'thoth_report.py'), thothReportSource());
         writeVersionedFile(path.join(thotDir, 'conftest.py'), conftestSource());
         const ini = path.join(thotDir, 'pytest.ini');
         if (!fs.existsSync(ini)) fs.writeFileSync(ini, pytestIniSource());

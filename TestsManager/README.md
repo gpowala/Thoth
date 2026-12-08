@@ -212,11 +212,13 @@ or standalone with `python <test>.py`. The files are in [`python/`](python):
 | File | Purpose |
 |------|---------|
 | `install.bat` | Sets up the Python environment. Idempotent, so re-run it to repair |
-| `run-test.bat` | Runs a test file or a folder with that environment (`pytest -v`) |
+| `run-test.bat` | Runs a test file or a folder with that environment and writes a Playwright HTML report |
 | `requirements.txt` | `playwright`, `opencv-python`, `numpy`, `pytest` |
 | `thoth_visual.py` | Visual runtime, copied into each repository as `thot/lib/thoth_visual.py` |
+| `thoth_report.py` | pytest plugin for the HTML report (trace, steps by section, visual checks), copied as `thot/lib/thoth_report.py` |
 | `thoth_conftest.py`, `thoth_pytest.ini` | Copied as `thot/conftest.py` (the `page` fixture) and `thot/pytest.ini` |
-| `tests/` | Unit tests for `thoth_visual` (synthetic images) |
+| `report/` | Playwright HTML report runner (Node.js, `@playwright/test`): `run-report.js` |
+| `tests/` | Unit tests for `thoth_visual` (synthetic images) and `thoth_report` |
 
 **Install** (needs Python 3.9+ from [python.org](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked):
 
@@ -231,6 +233,7 @@ python\install.bat D:\envs\thoth :: or a custom location (or set THOTH_VENV)
 2. Creates the venv.
 3. Runs `pip install -r requirements.txt`.
 4. Runs `python -m playwright install chromium`.
+5. Installs the HTML report runner (`npm install` in `python\report`). This step needs Node.js/npm; without it, tests still run but no HTML report is written.
 
 It exits with code `2` if Python is missing, `3` if the venv fails, `4` if pip fails and `5` if the browser install fails.
 The backend and `run-test.bat` use the same venv location: `THOTH_VENV`, or `%LOCALAPPDATA%\Thoth\venv` by default.
@@ -254,8 +257,8 @@ The output streams live and the run ends as passed or failed.
 - If that fails, it tries edge (Canny) matching and then ORB feature matching.
 - It keeps retrying until a timeout.
 
-When a match or visual assertion fails, `*-expected.png`, `*-actual.png`, `*-diff.png` and
-`*-heatmap.png` are written to `thoth-results/<test>/` next to the test. That folder is git-ignored, and the app
+When a match or visual assertion fails, `*-expected.png`, `*-actual.png` (at the expected size), `*-diff.png`
+(differences in red), `*-compare.png`, `*-page.png` and `*-heatmap.png` are written to `thoth-results/<test>/` next to the test. That folder is git-ignored, and the app
 shows those images below the run output. Settings for pytest runs:
 
 - `THOTH_VIEWPORT` (default `1280x800`)
@@ -263,7 +266,45 @@ shows those images below the run output. Settings for pytest runs:
 - `THOTH_BROWSER`
 - `THOTH_SLOWMO`
 
-Python unit tests: `%LOCALAPPDATA%\Thoth\venv\Scripts\python -m pytest python\tests`.
+### Test reports (Playwright HTML)
+
+Every run (from the app or `run-test.bat`) writes a real Playwright HTML report, the page you get with
+`npx playwright show-report`, to `thot/reports/<yyyy-mm-dd_hh-mm-ss>/`. The folder ignores itself in git, and the 20 newest reports are kept.
+
+- **Tests** are listed by file (`tests/checkout/pay.py.js`), with the Thoth test name as the title.
+- **Steps** follow the test's sections and recorded steps: "Given the shop is open" > "1. Open page https://…".
+  Each step links to the Python line and shows its real duration. Visual checks appear as child steps
+  ("✓ Visual match · step_002_click.png · score 0.982 ≥ 0.80").
+- **Visual mismatches** show in Playwright's **Image mismatch** view (Diff / Actual / Expected / Side by side / Slider).
+  The whole page, the heatmap and the side-by-side comparison are attached too.
+- **Trace:** **View trace** opens the Playwright trace viewer. Its actions are grouped by section and step, with
+  screenshots and DOM snapshots.
+- **Errors** show the Python error and a short traceback.
+
+In the app, the Run tab shows **Open report** and, per test, **Open trace** after a run. The last report of a test
+stays available after a reload. From the command line, `run-test.bat` prints the report folder:
+
+```bat
+python\run-test.bat C:\repos\my-app\thot\tests\checkout\pay.py
+npx playwright show-report "C:\repos\my-app\thot\reports\2026-12-08_17-35-24"   :: run in python\report
+set THOTH_REPORT=0 & python\run-test.bat <test>                                 :: plain pytest, no report
+```
+
+How it works:
+
+1. The tests stay Python. `run-report.js` collects them with pytest.
+2. It runs one Playwright Test test per pytest test with Node; Python drives the browser.
+3. The pytest plugin (`thot/lib/thoth_report.py`, active only when `THOTH_REPORT_DIR` is set) records a Playwright
+   trace and maps executed lines to the `# thoth:section` / `# thoth:step` markers, using `sys.settrace`.
+   It writes live events and a `result.json`.
+4. The Node side replays those events as `test.step`s. It attaches the visual-check images using Playwright's
+   `<name>-expected/actual/diff.png` naming and the trace (`trace`, `application/zip`).
+
+Plain `pytest` and `python test.py` keep working without Node. `@playwright/test` is pinned to 1.65.2, the newest
+on npm, which matches the Python `playwright` 1.65.x trace format.
+
+Python unit tests: `%LOCALAPPDATA%\Thoth\venv\Scripts\python -m pytest python\tests`. Report runner tests:
+`npm test` in `python\report`.
 
 The desktop installer bundles `python\` and checks for Python. If Python is found, it runs `install.bat`.
 If not, it shows a warning with a link to python.org. The app is still installed in both cases

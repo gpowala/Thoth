@@ -70,6 +70,9 @@ npm run dist           :: build:all + NSIS installer and portable .exe in releas
     If that fails, you get a warning only.
   - Silent installs (`/S`) skip the prompts.
   - Uninstalling leaves the venv in place.
+- **HTML reports**: `scripts/prepare-report.js` stages `@playwright/test` for the report runner into `staging/report`,
+  packaged as `resources/python/report/node_modules`. The installed app needs no npm. The backend runs the report runner
+  on the bundled `node.exe`, and `run-test.bat` finds it at `resources\node\node.exe`.
 - **Startup**: the app checks `GET /python/status`. If the environment isn't ready, it offers to open
   **Configuration > Python environment**, where **Install / repair** runs `install.bat` and streams its output.
   Choose "Don't remind me" to stop this check: it writes `python-check-dismissed` to the data folder.

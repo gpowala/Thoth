@@ -11,6 +11,7 @@
     "build:all": "node scripts/build-all.js",
     "prepare:backend": "node scripts/prepare-backend.js",
     "prepare:ai": "node scripts/prepare-ai.js",
+    "prepare:report": "node scripts/prepare-report.js",
     "prepare:node": "node scripts/prepare-node.js",
     "pack": "node scripts/build-all.js && electron-builder --dir --publish never",
     "dist": "node scripts/build-all.js && electron-builder --publish never"
@@ -78,8 +79,17 @@
         "filter": [
           "**/*",
           "!tests/**",
+          "!report/node_modules/**",
+          "!report/test/**",
           "!**/__pycache__/**",
           "!.pytest_cache/**"
+        ]
+      },
+      {
+        "from": "staging/report/node_modules",
+        "to": "python/report/node_modules",
+        "filter": [
+          "**/*"
         ]
       },
       {

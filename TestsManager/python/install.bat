@@ -3,7 +3,9 @@ rem ===========================================================================
 rem  Thoth - Python environment setup (idempotent)
 rem
 rem  Creates a virtual environment with everything recorded tests need:
-rem  playwright (+ Chromium), opencv-python, numpy and pytest.
+rem  playwright (+ Chromium), opencv-python, numpy and pytest - plus the
+rem  Playwright HTML report runner (report\node_modules, needs Node.js/npm;
+rem  optional: without it tests still run, just without the HTML report).
 rem
 rem  Usage:  install.bat [venv-dir]
 rem
@@ -88,6 +90,23 @@ echo [thoth] Installing the Playwright Chromium browser ...
 if errorlevel 1 (
   echo [thoth] ERROR: "playwright install chromium" failed.
   endlocal & exit /b 5
+)
+
+rem --- 5. HTML report runner (optional, non-fatal) ------------------------------
+if exist "%SCRIPT_DIR%report\node_modules\@playwright\test\package.json" (
+  echo [thoth] HTML report runner already installed.
+) else if exist "%SCRIPT_DIR%report\package.json" (
+  where npm >nul 2>nul
+  if errorlevel 1 (
+    echo [thoth] WARNING: npm was not found - HTML reports are disabled.
+    echo [thoth]          Install Node.js from https://nodejs.org and run this script again.
+  ) else (
+    echo [thoth] Installing the HTML report runner ^(@playwright/test^) ...
+    pushd "%SCRIPT_DIR%report"
+    call npm install --omit=dev --no-audit --no-fund
+    if errorlevel 1 echo [thoth] WARNING: installing the report runner failed - HTML reports are disabled.
+    popd
+  )
 )
 
 echo [thoth] Done. Run tests with run-test.bat ^<path-to-test.py or folder^>.

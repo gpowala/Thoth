@@ -12,6 +12,8 @@ const paths = {
     backendStaging: path.join(desktopDir, 'staging', 'backend'),
     aiServiceDir: path.join(testsManagerDir, 'AiService'),
     aiStaging: path.join(desktopDir, 'staging', 'aiservice'),
+    reportRunnerDir: path.join(testsManagerDir, 'python', 'report'),
+    reportStaging: path.join(desktopDir, 'staging', 'report'),
     nodeResourceDir: path.join(desktopDir, 'resources', 'node')
 };
 

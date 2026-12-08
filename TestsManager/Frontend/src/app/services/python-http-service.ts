@@ -2,7 +2,7 @@ import { Injectable, NgZone } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ConfigurationProviderService } from './configuration-provider-service';
-import { JobEvent, JobSummary, PythonStatus } from '../models/python';
+import { JobEvent, JobSummary, PythonStatus, RunReport } from '../models/python';
 
 /** Python environment status/installation and test runs (streamed backend jobs). */
 @Injectable({
@@ -68,6 +68,24 @@ export class PythonHttpService {
       };
       return () => source.close();
     });
+  }
+
+  /** Reports of a repository, newest first; `target` keeps runs of that test only. */
+  reports(repositoryId: number, target?: string, limit = 20): Observable<RunReport[]> {
+    const params: Record<string, string> = { repositoryId: String(repositoryId), limit: String(limit) };
+    if (target) params['target'] = encodeURIComponent(target);
+    return this.http.get<RunReport[]>(`${this.baseUrl}/workspace/reports`, { params });
+  }
+
+  /** The Playwright HTML report of a run (served by the backend; the trace viewer needs HTTP). */
+  reportUrl(repositoryId: number, dir: string): string {
+    return `${this.baseUrl}/reports/${repositoryId}/${encodeURIComponent(dir)}/index.html`;
+  }
+
+  /** Playwright trace viewer (bundled with the report) opened on one test's trace. */
+  traceUrl(repositoryId: number, dir: string, trace: string): string {
+    const base = new URL(`${this.baseUrl}/reports/${repositoryId}/${encodeURIComponent(dir)}/`, window.location.href).toString();
+    return `${base}trace/index.html?trace=${encodeURIComponent(base + trace.split('/').map(encodeURIComponent).join('/'))}`;
   }
 
   artifactUrl(repositoryId: number, path: string): string {

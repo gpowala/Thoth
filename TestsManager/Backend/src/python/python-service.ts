@@ -5,6 +5,7 @@ import { ThotLayout } from '../thoth/repository-scanner';
 import { pythonResourcesDir, venvDir, venvPython } from '../thoth/python-resources';
 import { resolveWorkspacePath, WorkspaceError } from '../thoth/workspace-service';
 import { Job, JobManager, JobStatus } from './jobs';
+import { ReportRunnerStatus, newReportDir, readReport, reportRunnerStatus } from './report-service';
 
 export const REQUIRED_PACKAGES = ['playwright', 'opencv-python', 'numpy', 'pytest'];
 export const RESULTS_DIR = 'thoth-results';
@@ -15,6 +16,8 @@ export interface PythonStatus {
     packages: Record<string, string | null>;
     browser: { path: string; chromium: boolean };
     installScript: { path: string; present: boolean };
+    /** Playwright HTML report runner (python/report, needs @playwright/test installed). */
+    report: ReportRunnerStatus;
     /** Everything needed to run tests is in place. */
     ready: boolean;
     checkedAt: string;
@@ -96,6 +99,7 @@ export async function pythonStatus(): Promise<PythonStatus> {
         packages,
         browser: { path: browsersDir, chromium },
         installScript: { path: installScript, present: fs.existsSync(installScript) },
+        report: reportRunnerStatus(),
         ready: venvPresent && Object.values(packages).every(Boolean) && chromium,
         checkedAt: new Date().toISOString()
     };
@@ -158,9 +162,17 @@ export function collectArtifacts(layout: ThotLayout, root: string, since: number
 
 export interface RunOptions {
     headed?: boolean;
+    /** Write a Playwright HTML report (default: when the report runner is installed). */
+    report?: boolean;
 }
 
-/** Runs a test file (or a tests folder) with the venv's pytest as a streamed job. */
+/** run-report.js exit codes: 0 passed, 1 failed, 5 no tests, anything else = could not run. */
+export const classifyReportRun = (code: number | null): JobStatus => (code === 0 ? 'passed' : code === 1 ? 'failed' : 'error');
+
+/**
+ * Runs a test file (or a tests folder) as a streamed job: through the Playwright report
+ * runner (HTML report + traces) when it is installed, otherwise with plain pytest.
+ */
 export function startTestRun(jobs: JobManager, layout: ThotLayout, relPath: string, options: RunOptions = {}): Job {
     const target = resolveWorkspacePath(layout, relPath, ['tests']);
     if (!fs.existsSync(target.abs)) {
@@ -182,18 +194,36 @@ export function startTestRun(jobs: JobManager, layout: ThotLayout, relPath: stri
 
     const job = jobs.add(new Job('run', target.rel));
     const startedAt = job.startedAt.getTime();
+    const env = {
+        ...process.env,
+        PYTHONUNBUFFERED: '1',
+        PYTHONIOENCODING: 'utf-8',
+        THOTH_HEADED: options.headed ? '1' : '0'
+    };
+    const runner = reportRunnerStatus();
+    if (options.report !== false && runner.installed) {
+        const reportDir = newReportDir(layout, job.startedAt);
+        const dir = path.basename(reportDir);
+        // process.execPath: the backend's own Node (the bundled node.exe in the desktop app).
+        return job.start(
+            process.execPath,
+            [runner.script, target.abs, '--thot', layout.thotDir, '--report-dir', reportDir, '--python', python],
+            { cwd: layout.thotDir, env },
+            classifyReportRun,
+            () => ({
+                path: target.rel,
+                artifacts: collectArtifacts(layout, isFile ? resultsDirFor(target.abs) : target.abs, startedAt),
+                report: readReport(layout, dir) ?? undefined
+            })
+        );
+    }
+    if (options.report !== false) {
+        job.lines.push(`[thoth] HTML report unavailable: the report runner is not installed (${runner.script}). Run python\\install.bat (needs Node.js/npm).`);
+    }
     return job.start(
         python,
         ['-m', 'pytest', target.abs, '-v', '-rA', '-p', 'no:cacheprovider', '--color=no'],
-        {
-            cwd: layout.thotDir,
-            env: {
-                ...process.env,
-                PYTHONUNBUFFERED: '1',
-                PYTHONIOENCODING: 'utf-8',
-                THOTH_HEADED: options.headed ? '1' : '0'
-            }
-        },
+        { cwd: layout.thotDir, env },
         classifyPytest,
         () => ({
             path: target.rel,
