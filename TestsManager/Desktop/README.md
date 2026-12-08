@@ -1,6 +1,6 @@
 # Thoth Tests Manager — Desktop
 
-A thin Electron host that packages the two independent projects into a desktop app.
+A thin Electron host that packages the independent projects (Backend, Frontend, AiService) into a desktop app.
 It only consumes their **build outputs**; `Backend` and `Frontend` never import Electron and
 remain independently runnable/deployable (see `../dev.bat` for development).
 
@@ -9,7 +9,11 @@ Desktop (Electron main process)
  ├─ spawns  resources/node/node.exe  backend/dist/server.js   (separate process, same runtime as enterprise)
  │            env: PORT=<free port, from 3000>  THOTH_DATA_DIR=%APPDATA%\Thoth Tests Manager
  │                 THOTH_PYTHON_DIR=resources/python (install.bat, thoth_visual.py, ...)
+ │                 THOTH_AI_URL=http://127.0.0.1:<AI port>
  │            readiness: polls GET /health
+ ├─ spawns  resources/node/node.exe  aiservice/dist/server.js (optional; GitHub Copilot SDK)
+ │            env: PORT=<free port, from 3100>  THOTH_DATA_DIR=%APPDATA%\Thoth Tests Manager
+ │            readiness: polls GET /health in the background; failure only disables AI features
  └─ window   app://thoth/  -> Frontend/dist/.../browser  (SPA fallback to index.html)
               app://thoth/config.json is generated: { "backendApiBaseUrl": "http://localhost:<port>" }
 ```
@@ -21,6 +25,8 @@ Desktop (Electron main process)
 | Backend  | `PORT` env var (falls back to first CLI arg) | `3000` |
 | Backend  | `THOTH_DATA_DIR` env var — location of `config.json`, default SQLite DB and default repositories folder | next to the backend, as before |
 | Backend  | `GET /health` | — |
+| Backend  | `THOTH_AI_URL` env var — where `/ai/*` is forwarded | `http://127.0.0.1:3100` |
+| AiService | `PORT` env var; `THOTH_DATA_DIR` (`ai\` subfolder: model, token fallback file, Copilot runtime state); `GET /health` | `3100`; `%APPDATA%\Thoth\TestsManager` |
 | Frontend | `config.json` next to `index.html` (`backendApiBaseUrl`), read at startup | `http://localhost:3000` (`Frontend/public/config.json`) |
 | Frontend | optional `window.thothDesktop` (native folder picker, see `src/preload.js`) | web fallback |
 
@@ -30,9 +36,9 @@ Desktop (Electron main process)
 
 ```bat
 npm install            :: once (Electron itself is downloaded on first run)
-npm run build:all      :: builds Backend + Frontend, stages backend prod deps, copies portable node.exe
+npm run build:all      :: builds Backend + Frontend + AiService, stages backend and AI prod deps, copies portable node.exe
 npm start              :: run the desktop app against those build outputs
-npm run smoke-test     :: headless check: UI loads, gets config.json, calls the backend; exit code 0 = pass
+npm run smoke-test     :: headless check: UI loads, gets config.json, calls the backend, AI service + Copilot SDK load; exit code 0 = pass
 npm run pack           :: build:all + unpacked app in release/win-unpacked
 npm run dist           :: build:all + NSIS installer and portable .exe in release/
 ```
@@ -43,9 +49,14 @@ npm run dist           :: build:all + NSIS installer and portable .exe in releas
 - **Backend dependencies**: `scripts/prepare-backend.js` installs production-only dependencies into
   `staging/backend` (Backend's own `node_modules` is untouched). `sqlite3` and `sharp` ship N-API
   prebuilds, so no Electron rebuild is needed — the backend runs on plain Node.
+- **AI service dependencies**: `scripts/prepare-ai.js` installs production-only dependencies into
+  `staging/aiservice`, including this platform's Copilot runtime package (`@microsoft/copilot-sdk-win32-x64`,
+  about 230 MB), so nothing is downloaded at runtime. The SDK needs Node.js `^20.19` or `>=22.12`, which the
+  bundled `node.exe` must satisfy (keep `THOTH_NODE_VERSION` at 22.12 or newer).
 - **Data & logs**: `%APPDATA%\Thoth Tests Manager\` (`config.json`, `thoth_tests_manager.sqlite`,
-  `repositories\`, `logs\backend.log`, `logs\smoke-test.log`).
-- `THOTH_BACKEND_PORT` changes the first port tried (default `3000`).
+  `repositories\`, `ai\`, `logs\backend.log`, `logs\ai-service.log`, `logs\smoke-test.log`).
+- `THOTH_BACKEND_PORT` changes the first port tried (default `3000`); `THOTH_AI_PORT` does the same for the AI service (default `3100`).
+- **AI token**: set in the app (Configuration > AI), stored in Windows Credential Manager. `THOTH_GITHUB_TOKEN` in the environment overrides it.
 
 ## Python test environment
 

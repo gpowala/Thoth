@@ -32,6 +32,8 @@ interface DialogState {
   node: TreeNode;
   name: string;
   description: string;
+  /** New plan: the plan text (a text-only plan when given). */
+  narrative: string;
   target: string;
   error: string;
   busy: boolean;
@@ -137,7 +139,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     return planOptions(this.selectedRepo);
   }
 
-  /** Plan step id → tests whose sections bind it, for the selected plan. */
+  /** Plan step / fragment id → tests whose sections bind it, for the selected plan. */
   get planUsage(): Record<string, string[]> {
     const plan = this.selection?.node;
     const usage: Record<string, string[]> = {};
@@ -145,7 +147,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     const visit = (node?: TreeNode) => {
       if (!node) return;
       if (node.type === 'test' && node.plan === plan.path) {
-        node.planSteps?.forEach(id => (usage[id] = [...(usage[id] ?? []), node.path]));
+        [...new Set([...(node.planSteps ?? []), ...(node.planFragments ?? [])])].forEach(id => (usage[id] = [...(usage[id] ?? []), node.path]));
       }
       node.children?.forEach(visit);
     };
@@ -621,6 +623,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       node: target,
       name: '',
       description: '',
+      narrative: '',
       target: mode === 'move' ? target.path : '',
       error: '',
       busy: false
@@ -660,7 +663,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     switch (d.mode) {
       case 'new-plan':
         if (!d.name.trim()) return fail({ error: { error: 'Name is required.' } });
-        this.workspace.createPlan({ repositoryId: d.repoId, folder: folderWithinRoot, name: d.name.trim(), description: d.description.trim() })
+        this.workspace.createPlan({ repositoryId: d.repoId, folder: folderWithinRoot, name: d.name.trim(), description: d.description.trim(), narrative: d.narrative.trim() || undefined })
           .subscribe({ next: file => { this.toast('Plan created.'); done(file.path); }, error: fail });
         break;
       case 'new-script':

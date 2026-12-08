@@ -1,12 +1,13 @@
 # Thoth Tests Manager
 
-Thoth Tests Manager is made of three projects in this folder:
+Thoth Tests Manager is made of four projects in this folder:
 
 | Project | What it is | Output |
 |---------|------------|--------|
 | [`Backend/`](Backend) | Node.js + Express + TypeScript API (Sequelize/SQLite, git via `simple-git`, image processing via `sharp`) | `Backend/dist/` |
 | [`Frontend/`](Frontend) | Angular 18 web UI | `Frontend/dist/thot-test-manager/browser/` |
-| [`Desktop/`](Desktop) | Thin Electron host that packages the two above as a Windows desktop app | `Desktop/release/` |
+| [`AiService/`](AiService) | Optional Node.js + Express + TypeScript service for AI features (GitHub Copilot SDK) | `AiService/dist/` |
+| [`Desktop/`](Desktop) | Thin Electron host that packages the three above as a Windows desktop app | `Desktop/release/` |
 
 Backend and Frontend are independent: each can be developed, built and deployed on its own
 (for example as two separate services in an enterprise environment). Neither depends on Electron.
@@ -16,9 +17,11 @@ portable `node.exe` and shows the frontend in an Electron window.
 ```
             ┌──────────── Desktop (optional) ─────────────┐
             │  node.exe ─► Backend/dist/server.js          │
+            │  node.exe ─► AiService/dist/server.js        │
             │  window   ─► Frontend/dist/.../browser       │
             └──────────────────────────────────────────────┘
 Frontend (browser) ── HTTP (backendApiBaseUrl) ──► Backend (PORT, default 3000)
+                                                     └─ /ai/* ──► AiService (THOTH_AI_URL, default http://127.0.0.1:3100)
 ```
 
 ## Prerequisites
@@ -41,9 +44,10 @@ From `TestsManager`, run:
 dev.bat
 ```
 
-It installs dependencies on first run. It then opens two windows:
+It installs dependencies on first run. It then opens three windows:
 
 - **Backend** at http://localhost:3000 (`npm run dev`: nodemon + ts-node, restarts on changes in `src`)
+- **AI service** at http://127.0.0.1:3100 (`npm run dev`), see [AI features](#ai-features-github-copilot)
 - **Frontend** at http://localhost:4200 (`npm start -- --open`: `ng serve` with live reload, opens your browser)
 
 Or run each project yourself:
@@ -56,6 +60,10 @@ npm run dev
 cd Frontend
 npm install
 npm start
+
+cd AiService
+npm install
+npm run dev
 ```
 
 ### Production build and run
@@ -161,6 +169,40 @@ variables (`THOTH_NODE`, `THOTH_NODE_VERSION`, `THOTH_BACKEND_PORT`) and the ful
 
 ---
 
+## AI features (GitHub Copilot)
+
+AI features (generating Gherkin plans from plan text) run in [`AiService/`](AiService/README.md), a separate
+Node.js service that uses the GitHub Copilot SDK ([`@microsoft/copilot-sdk`](https://www.npmjs.com/package/@microsoft/copilot-sdk)).
+The frontend calls it through the backend (`/ai/*` is forwarded to `THOTH_AI_URL`, default `http://127.0.0.1:3100`).
+If the AI service is not running, AI calls fail with `503 ai_unavailable` and everything else keeps working.
+
+**Configure the token** in **Configuration > AI (GitHub Copilot)**. The account needs GitHub Copilot access.
+Use one of:
+
+- a **fine-grained personal access token** created under your **personal account** (not an organization) at
+  https://github.com/settings/personal-access-tokens/new, with the account permission **Copilot Requests**
+  (no repository access is needed), or
+- the OAuth token of the GitHub CLI: `gh auth token` (starts with `gho_`).
+
+Classic personal access tokens (`ghp_`) are not supported by Copilot and are rejected.
+The token is stored in Windows Credential Manager (entry "Thoth TestsManager"), or in a file in the per-user
+data folder if no credential store is available. It is never sent back to the UI or written to logs.
+The `THOTH_GITHUB_TOKEN` environment variable overrides the stored token (development and CI).
+Use **Test connection** to check the token; the model picker lists the models your account can use.
+
+**Generating Gherkin.** Press **✦** in the top-right corner of a plan's narrative (in the plan editor, or in the plan
+pane of the record and edit views). Optionally add instructions, such as "one scenario per path", then Generate.
+Copilot writes scenarios and steps, each quoting the narrative text it came from. The context sent includes the
+narrative, the plan's current Gherkin and the notes of sections bound to the plan. Nothing is saved until you
+review the suggestion:
+
+- added (+), changed (~) and removed (−) steps and scenarios, each with its own checkbox; **Accept all**,
+  **Apply N of M**, or **Discard**.
+- Steps keep their ids when their text is the same or similar, so recorded tests bound to them (`plan-step=p2`) keep
+  working. Removing a step that a recorded test uses is proposed but not ticked.
+- Each step's quote becomes a highlight in the narrative (`# thoth:fragment`), linked from the step (`from=fN`).
+- The narrative is never changed. The plan header records `source=ai`, the model and the time.
+- The ✦ button is greyed out with an explanation and a link to Configuration when AI isn't set up or the AI service isn't running.
 ## Running recorded tests (Python)
 
 Recorded tests are plain Python files (`thot/tests/<folder>/<name>.py`) that use Playwright plus

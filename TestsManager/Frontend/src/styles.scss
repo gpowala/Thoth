@@ -1308,3 +1308,47 @@ html {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   AI ✦ (plan generation): progress line, inline errors, skeleton, AI badge.
+   Used by the plan pane and the plan editor.
+   --------------------------------------------------------------------------- */
+.ai-progress {
+  position: relative; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 7px 10px; overflow: hidden;
+  border: 1px solid rgba(200, 121, 255, 0.3); border-radius: var(--radius); background: rgba(124, 139, 255, 0.06);
+  font-size: 12px; color: var(--text-2); animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+.ai-progress-spark, .ai-inline {
+  background: linear-gradient(135deg, #9aa5ff, #c879ff 55%, #4cc3e0); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ai-progress-spark { font-size: 14px; animation: ai-breathe 1.6s ease-in-out infinite; }
+.ai-progress-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-progress-cancel { padding: 0; border: 0; background: none; font: inherit; font-size: 11.5px; color: var(--text-3); cursor: pointer; }
+.ai-progress-cancel:hover { color: var(--text-1); }
+.ai-progress-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, #9aa5ff, #c879ff, #4cc3e0, transparent) 0 0 / 50% 100% no-repeat;
+  animation: ai-progress 1.4s ease-in-out infinite;
+}
+@keyframes ai-progress { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+@keyframes ai-breathe { 50% { opacity: 0.45; transform: scale(0.85); } }
+
+.ai-error {
+  display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; padding: 9px 10px;
+  border: 1px solid rgba(242, 85, 90, 0.35); border-radius: var(--radius); background: var(--danger-soft);
+  font-size: 12px; line-height: 1.45; color: var(--danger); animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+.ai-error > mat-icon { flex: none; font-size: 16px; width: 16px; height: 16px; margin-top: 1px; }
+.ai-error-text { flex: 1 1 180px; min-width: 0; }
+.ai-error-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.ai-error-actions .btn { height: 26px; padding: 0 8px; font-size: 12px; }
+.ai-error-actions .btn mat-icon { font-size: 15px; width: 15px; height: 15px; }
+
+.ai-skeleton { display: flex; flex-direction: column; gap: 9px; padding: 10px 2px; }
+.ai-skeleton .skeleton { height: 12px; }
+.ai-source { color: #c879ff; border-color: rgba(200, 121, 255, 0.35); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-progress, .ai-error, .ai-progress-spark, .ai-progress-bar { animation: none; }
+  .ai-progress-bar { background-position: 50% 0; }
+}

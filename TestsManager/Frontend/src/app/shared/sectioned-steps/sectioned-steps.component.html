@@ -1,6 +1,6 @@
 <div class="ss" [class.list]="layout === 'list'" [class.dragging]="!!draggingStep">
   <!-- Plan binding -->
-  @if (plansAvailable) {
+  @if (plansAvailable && showPlanPanel) {
     <div class="ss-plan card">
       <div class="ss-plan-head">
         <mat-icon class="ss-plan-icon">event_note</mat-icon>
@@ -89,6 +89,19 @@
                 <button type="button" (click)="unbindPlanStep(s)" title="Unbind plan step"><mat-icon>close</mat-icon></button>
               </span>
             }
+            @if (s.planFragmentId) {
+              @let fr = fragment(s.planFragmentId);
+              <span class="ss-frag-chip" [class.missing]="!!plan && (!fr || fr.orphaned)"
+                [title]="fr ? (fr.orphaned ? 'Orphaned highlight: ' : 'Bound to plan text: ') + '“' + fr.quote + '”' : 'Highlight ' + s.planFragmentId + ' is not in the selected plan'">
+                <span class="ss-swatch" [style.background]="colors.get(s.id) || null"></span>
+                <mat-icon>format_quote</mat-icon>{{ fr ? fragmentLabel(fr) : s.planFragmentId }}
+                <button type="button" (click)="unbindFragment(s)" title="Unbind plan text"><mat-icon>close</mat-icon></button>
+              </span>
+            }
+            <button type="button" class="ss-note-btn" [class.has-notes]="!!s.notes" [class.open]="notesOpen.has(s.id)" (click)="toggleNotes(s)"
+              [title]="s.notes ? 'Notes — ' + s.notes : 'Add notes (extra context for people and AI)'" [attr.aria-expanded]="notesOpen.has(s.id)">
+              <mat-icon>{{ s.notes ? 'sticky_note_2' : 'note_add' }}</mat-icon>
+            </button>
             <span class="ss-band-range tabular">{{ rangeLabel(s) }}</span>
             <span class="ss-spacer"></span>
             <div class="ss-band-tools">
@@ -103,6 +116,19 @@
               <button type="button" class="icon-btn borderless tiny danger" (click)="ungroup(s)" title="Ungroup"><mat-icon>layers_clear</mat-icon></button>
             </div>
           </header>
+          @if (notesOpen.has(s.id)) {
+            <div class="ss-notes" @fadeRise>
+              <textarea #notes class="ss-notes-input" rows="3" [value]="s.notes ?? ''" aria-label="Section notes"
+                placeholder="Notes — context for this section (saved as # thoth:note lines in the test)"
+                (blur)="setNotes(s, notes.value)" (keydown)="onNotesKey($event, s, notes)"></textarea>
+              <span class="ss-notes-hint"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> save · <span class="kbd">Esc</span> close</span>
+            </div>
+          } @else if (s.notes) {
+            <button type="button" class="ss-notes-preview" (click)="toggleNotes(s)" title="Edit notes">
+              <mat-icon>sticky_note_2</mat-icon><span>{{ notesPreview(s.notes) }}</span>
+              @if (s.notes.includes('\n')) { <span class="ss-notes-more">…</span> }
+            </button>
+          }
           <div class="ss-items">
             <ng-container *ngTemplateOutlet="itemsTpl; context: { $implicit: g.items }"></ng-container>
           </div>
@@ -128,7 +154,7 @@
 <ng-template #itemsTpl let-groupItems>
   @for (item of groupItems; track item.key) {
     <div class="ss-item" [class.selected]="isSelected(item)" [class.drop-target]="isDropTarget(item)"
-      (click)="onItemClick($event, item)"
+      (mousedown)="onItemMousedown($event)" (click)="onItemClick($event, item)"
       (dragover)="onItemDragOver($event, item)" (dragleave)="onItemDragLeave(item)" (drop)="onItemDrop($event, item)">
       <ng-container *ngTemplateOutlet="itemTemplate; context: { $implicit: item.data, item: item }"></ng-container>
     </div>

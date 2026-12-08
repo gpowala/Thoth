@@ -3,7 +3,10 @@ import {
     formatMarker,
     isScriptReference,
     normalizeKeyword,
+    normalizeNotes,
+    noteLines,
     parseMarker,
+    parseNoteLine,
     scriptRefMarker,
     sectionBeginMarker,
     sectionEndMarker,
@@ -23,6 +26,9 @@ import {
 // marker and the next step marker is attached to the preceding item (or to a
 // leading "code" item), and section markers are re-emitted at the body indent.
 // Overlapping/nested sections in a file are flattened (later ones dropped).
+// Section notes (`# thoth:note id=<section> | ..`) belong to the open section with
+// that id and are re-emitted right after its opening marker; note lines for a
+// section that is not open are kept as ordinary code.
 
 export type ScriptItemKind = 'code' | 'step' | 'script' | 'snippet';
 
@@ -37,6 +43,9 @@ export interface ScriptSection {
     keyword: string;
     title?: string;
     planStep?: string;
+    planFragment?: string;
+    /** Free multi-line context for people and the AI. */
+    notes?: string;
     /** Inclusive item indices. */
     from: number;
     to: number;
@@ -95,12 +104,12 @@ export function parseTestScript(content: string): ParsedTest {
     const indent = /^(\s*)/.exec(body.find(l => l.trim() !== '') ?? '    ')![1] || '    ';
 
     const items: ScriptItem[] = [];
-    const open: { id: string; attrs: Record<string, string>; from: number }[] = [];
+    const open: { id: string; attrs: Record<string, string>; from: number; notes: string[] }[] = [];
     const sections: ScriptSection[] = [];
     let current: ScriptItem | null = null;
     let inSnippet = false;
 
-    const close = (entry: { id: string; attrs: Record<string, string>; from: number }) => {
+    const close = (entry: { id: string; attrs: Record<string, string>; from: number; notes: string[] }) => {
         const to = items.length - 1;
         if (to >= entry.from) {
             sections.push({
@@ -108,6 +117,8 @@ export function parseTestScript(content: string): ParsedTest {
                 keyword: normalizeKeyword(entry.attrs['keyword']),
                 title: entry.attrs['title'] || undefined,
                 planStep: entry.attrs['plan-step'] || undefined,
+                ...(entry.attrs['plan-fragment'] ? { planFragment: entry.attrs['plan-fragment'] } : {}),
+                ...(entry.notes.length ? { notes: entry.notes.join('\n') } : {}),
                 from: entry.from,
                 to
             });
@@ -122,8 +133,16 @@ export function parseTestScript(content: string): ParsedTest {
             return;
         }
         if (marker?.kind === 'section') {
-            open.push({ id: marker.attrs['id'] || `section-${i}`, attrs: marker.attrs, from: items.length });
+            open.push({ id: marker.attrs['id'] || `section-${i}`, attrs: marker.attrs, from: items.length, notes: [] });
             return;
+        }
+        if (marker?.kind === 'note') {
+            const note = parseNoteLine(line);
+            const owner = note ? open.find(o => o.id === note.id) : undefined;
+            if (note && owner) {
+                owner.notes.push(note.text);
+                return;
+            }
         }
         if (marker?.kind === 'end-section') {
             const idx = marker.attrs['id'] ? open.findIndex(o => o.id === marker.attrs['id']) : open.length - 1;
@@ -179,9 +198,10 @@ export function renderItems(items: Pick<ScriptItem, 'lines'>[], sections: Script
     const out: string[] = [];
     const valid = normalizeSections(sections, items.length);
     items.forEach((item, i) => {
-        valid.filter(s => s.from === i).forEach(s =>
-            out.push(indent + sectionBeginMarker({ id: s.id, keyword: s.keyword, title: s.title, planStep: s.planStep }))
-        );
+        valid.filter(s => s.from === i).forEach(s => {
+            out.push(indent + sectionBeginMarker({ id: s.id, keyword: s.keyword, title: s.title, planStep: s.planStep, planFragment: s.planFragment }));
+            noteLines(s.id, s.notes).forEach(l => out.push(indent + l));
+        });
         out.push(...item.lines);
         valid.filter(s => s.to === i).reverse().forEach(s => out.push(indent + sectionEndMarker(s.id)));
     });
@@ -227,6 +247,8 @@ export interface StructureSection {
     keyword: string;
     title?: string;
     planStepId?: string;
+    planFragmentId?: string;
+    notes?: string;
     fromKey: string;
     toKey: string;
 }
@@ -282,6 +304,8 @@ export function describeStructure(parsed: ParsedTest, baseDir?: string): TestStr
             keyword: s.keyword,
             title: s.title,
             planStepId: s.planStep,
+            ...(s.planFragment ? { planFragmentId: s.planFragment } : {}),
+            ...(s.notes ? { notes: s.notes } : {}),
             fromKey: itemKey(s.from),
             toKey: itemKey(s.to)
         }))
@@ -403,7 +427,9 @@ export function applyStructure(
             id: String(s.id ?? '').replace(/[^A-Za-z0-9_-]/g, '') || Math.random().toString(36).slice(2, 10),
             keyword: normalizeKeyword(s.keyword),
             title: s.title?.toString().replace(/\s+/g, ' ').trim() || undefined,
-            planStep: s.planStepId?.toString().trim() || undefined,
+            planStep: s.planStepId?.toString().replace(/[^A-Za-z0-9_-]/g, '') || undefined,
+            planFragment: s.planFragmentId?.toString().replace(/[^A-Za-z0-9_-]/g, '') || undefined,
+            notes: normalizeNotes(s.notes),
             from: Math.min(a, b) < 0 ? -1 : Math.min(a, b),
             to: Math.max(a, b)
         };

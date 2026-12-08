@@ -377,7 +377,7 @@
           }
           @case ('new-plan') {
             <div class="dialog-title">New plan</div>
-            <div class="dialog-subtitle">In <span class="mono">{{ dialogFolderLabel() }}</span> — starts with a Given / When / Then scenario.</div>
+            <div class="dialog-subtitle">In <span class="mono">{{ dialogFolderLabel() }}</span> — write the plan as text, or leave it empty to start from a Given / When / Then scenario.</div>
             <div class="dialog-fields">
               <div class="field">
                 <label for="dlgPlanName">Feature</label>
@@ -386,6 +386,11 @@
               <div class="field">
                 <label for="dlgPlanDesc">Description</label>
                 <input id="dlgPlanDesc" name="description" class="input" [(ngModel)]="d.description" placeholder="Optional">
+              </div>
+              <div class="field">
+                <label for="dlgPlanNarrative">Plan text <span class="field-optional">optional</span></label>
+                <textarea id="dlgPlanNarrative" name="narrative" class="textarea" rows="6" [(ngModel)]="d.narrative"
+                  placeholder="Describe the test in your own words, e.g. an acceptance criterion or a manual test case…"></textarea>
               </div>
             </div>
           }

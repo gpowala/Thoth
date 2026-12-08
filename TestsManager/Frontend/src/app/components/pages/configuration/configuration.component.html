@@ -156,4 +156,142 @@
       </button>
     </div>
   </section>
-</div>
+  <section class="config-card card anim-rise ai-card" style="animation-delay: 120ms" data-ai-card>
+    <div class="config-row">
+      <div class="config-meta">
+        <div class="config-section-title">
+          <mat-icon>auto_awesome</mat-icon>
+          AI (GitHub Copilot)
+          <span class="ai-pill" [attr.data-state]="aiState">{{ aiStateLabel }}</span>
+        </div>
+        <div class="config-section-hint">
+          Generates Gherkin plans from plan text with the GitHub Copilot SDK, run by a local AI service.
+          Use a <strong>fine-grained personal access token</strong> owned by your account with the
+          <strong>Copilot Requests</strong> permission, or the OAuth token printed by <code>gh auth token</code>.
+          Classic <code>ghp_</code> tokens are not supported. The token is stored in Windows Credential Manager and is
+          never shown again.
+        </div>
+      </div>
+
+      <div class="config-control">
+        @if (aiState === 'unavailable') {
+          <div class="ai-banner danger" data-ai-unavailable>
+            <mat-icon>cloud_off</mat-icon>
+            <div>
+              <div class="ai-banner-title">AI service unavailable</div>
+              <div class="ai-banner-text">{{ aiUnavailable?.error }} The rest of the app keeps working.</div>
+            </div>
+          </div>
+        } @else if (!ai) {
+          <div class="py-rows">
+            @for (i of [0, 1, 2]; track i) { <div class="py-row"><span class="skeleton" style="width: 30%"></span><span class="skeleton" style="width: 55%"></span></div> }
+          </div>
+        } @else {
+          <div class="py-rows" [class.refreshing]="aiLoading">
+            <div class="py-row">
+              <span class="py-check" [class.ok]="ai.sdk.ok"><mat-icon>{{ ai.sdk.ok ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Service</span>
+              <span class="py-value">
+                @if (ai.sdk.ok) {
+                  Running <span class="py-dim">· Copilot SDK {{ ai.sdk.version }}@if (ai.runtimeVersion) { · runtime {{ ai.runtimeVersion }} }</span>
+                } @else {
+                  <span class="py-warn">{{ ai.sdk.error }}</span>
+                }
+              </span>
+            </div>
+            <div class="py-row">
+              <span class="py-check" [class.ok]="ai.tokenConfigured"><mat-icon>{{ ai.tokenConfigured ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Token</span>
+              <span class="py-value" data-ai-token>
+                @if (ai.tokenConfigured) {
+                  Configured <code class="ai-hint">{{ ai.tokenHint }}</code>
+                  <span class="py-dim">in {{ tokenSourceLabel }}</span>
+                  @if (ai.tokenSource !== 'env') {
+                    <button class="ai-link" (click)="removeToken()" [disabled]="aiSaving">Remove</button>
+                  }
+                } @else {
+                  <span class="py-warn">Not configured</span>
+                }
+                @if (ai.tokenWarning) { <span class="py-warn">{{ ai.tokenWarning }}</span> }
+              </span>
+            </div>
+            <div class="py-row">
+              <span class="py-check" [class.ok]="aiState === 'connected'"><mat-icon>{{ aiState === 'connected' ? 'check' : 'close' }}</mat-icon></span>
+              <span class="py-label">Account</span>
+              <span class="py-value" data-ai-account>
+                @if (aiState === 'connected') {
+                  Signed in as <strong class="ai-login">{{ ai.auth?.login }}</strong> <span class="py-dim">{{ ai.auth?.host }}</span>
+                } @else if (ai.tokenConfigured) {
+                  <span class="py-warn">{{ ai.error?.message || ('GitHub did not accept the token' + (ai.auth?.message ? ': ' + ai.auth?.message : '') + '. Check that it is not expired and the account has Copilot access.') }}</span>
+                } @else {
+                  <span class="py-dim">—</span>
+                }
+              </span>
+            </div>
+          </div>
+
+          @if (ai.envOverride) {
+            <div class="field-hint ai-env">THOTH_GITHUB_TOKEN is set, so it is used instead of a token saved here.</div>
+          }
+
+          <div class="ai-form">
+            <div class="field">
+              <label for="aiToken">{{ ai.tokenConfigured ? 'Replace token' : 'GitHub token' }}</label>
+              <div class="ai-token-row">
+                <input id="aiToken" class="input mono-input" [type]="showToken ? 'text' : 'password'" autocomplete="off" spellcheck="false"
+                  [(ngModel)]="tokenInput" [disabled]="aiSaving" placeholder="github_pat_… or gho_…" (keydown.enter)="saveToken()">
+                <button class="icon-btn" type="button" (click)="showToken = !showToken" [title]="showToken ? 'Hide' : 'Show'">
+                  <mat-icon>{{ showToken ? 'visibility_off' : 'visibility' }}</mat-icon>
+                </button>
+                <button class="btn btn-secondary" (click)="saveToken()" [disabled]="aiSaving || !tokenInput.trim()" data-ai-save>
+                  @if (aiSaving) { <mat-spinner diameter="14"></mat-spinner> } @else { <mat-icon>key</mat-icon> }
+                  <span>Save token</span>
+                </button>
+              </div>
+              @if (aiTokenError) {
+                <span class="ai-error" data-ai-token-error><mat-icon>error_outline</mat-icon>{{ aiTokenError }}</span>
+              }
+            </div>
+
+            <div class="field ai-model-field">
+              <label for="aiModel">Model</label>
+              <select id="aiModel" class="select" [ngModel]="ai.model" (ngModelChange)="setModel($event)" [disabled]="aiState !== 'connected'">
+                @for (m of aiModelOptions; track m.id) {
+                  <option [value]="m.id" [disabled]="!m.enabled">{{ m.name }}{{ m.enabled ? '' : ' (disabled by policy)' }}</option>
+                }
+              </select>
+              <span class="field-hint">
+                @if (aiModelsError) { <span class="py-warn">{{ aiModelsError }}</span> }
+                @else if (aiState === 'connected') { {{ aiModels.length }} models available to this account. }
+                @else { Models are listed once the token is accepted. }
+              </span>
+            </div>
+          </div>
+        }
+
+        @if (aiTest) {
+          <div class="ai-result" [class.ok]="aiTest.ok" data-ai-test-result>
+            <mat-icon>{{ aiTest.ok ? 'check_circle' : 'error_outline' }}</mat-icon>
+            @if (aiTest.ok) {
+              <span>Connected as <strong>{{ aiTest.login }}</strong> · {{ aiTest.modelCount }} models · <span class="tabular">{{ aiTest.latencyMs }} ms</span></span>
+            } @else {
+              <span>{{ aiTest.error }}</span>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="config-actions">
+      <button class="btn btn-ghost" (click)="refreshAi(true)" [disabled]="aiLoading">
+        <mat-icon>refresh</mat-icon>Refresh
+      </button>
+      <button class="btn btn-primary" (click)="testAiConnection()" [disabled]="aiTesting || aiState === 'unavailable' || (!ai?.tokenConfigured && !tokenInput.trim())" data-ai-test>
+        @if (aiTesting) {
+          <mat-spinner diameter="16"></mat-spinner><span>Testing…</span>
+        } @else {
+          <mat-icon>bolt</mat-icon><span>{{ tokenInput.trim() ? 'Test typed token' : 'Test connection' }}</span>
+        }
+      </button>
+    </div>
+  </section></div>

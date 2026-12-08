@@ -1,0 +1,97 @@
+<div class="pr" [class.compact]="compact" data-plan-review>
+  <header class="pr-head">
+    <div class="pr-title">
+      <span class="pr-spark">✦</span>
+      <span>AI suggestion</span>
+      <span class="pr-model" [title]="'Generated ' + review.generatedAt">{{ review.model }}</span>
+    </div>
+    <div class="pr-counts tabular">
+      @if (counts.added) { <span class="pr-chip added" title="Added steps">+{{ counts.added }}</span> }
+      @if (counts.changed) { <span class="pr-chip changed" title="Changed steps or scenario names">~{{ counts.changed }}</span> }
+      @if (counts.removed) { <span class="pr-chip removed" title="Removed steps">−{{ counts.removed }}</span> }
+      @if (counts.unchanged) { <span class="pr-chip same" title="Unchanged steps">={{ counts.unchanged }}</span> }
+    </div>
+  </header>
+
+  @if (!counts.total) {
+    <div class="pr-same"><mat-icon>check_circle</mat-icon>The generated plan matches the current Gherkin — nothing to change.</div>
+  }
+
+  <div class="pr-body">
+    @if (review.feature.after !== review.feature.before) {
+      <label class="pr-row pr-meta changed">
+        <input type="checkbox" [(ngModel)]="review.feature.accepted">
+        <span class="pr-mark">~</span>
+        <span class="pr-meta-label">Feature</span>
+        <span class="pr-text"><span class="pr-old">{{ review.feature.before || '(none)' }}</span><span class="pr-new">{{ review.feature.after }}</span></span>
+      </label>
+    }
+    @if (review.description.after !== review.description.before) {
+      <label class="pr-row pr-meta changed">
+        <input type="checkbox" [(ngModel)]="review.description.accepted">
+        <span class="pr-mark">~</span>
+        <span class="pr-meta-label">Description</span>
+        <span class="pr-text">@if (review.description.before) { <span class="pr-old">{{ review.description.before }}</span> }<span class="pr-new">{{ review.description.after }}</span></span>
+      </label>
+    }
+
+    @for (sc of review.scenarios; track sc.key; let si = $index) {
+      <section class="pr-scenario" [class]="'pr-scenario ' + sc.kind" [style.animation-delay.ms]="si * 50">
+        <div class="pr-sc-head">
+          @if (hasChanges(sc)) {
+            <input type="checkbox" [checked]="scenarioChecked(sc)" [indeterminate]="scenarioMixed(sc)" (change)="toggleScenario(sc, $any($event.target).checked)"
+              [attr.aria-label]="'Accept changes in ' + sc.name">
+          } @else { <span class="pr-cb-space"></span> }
+          <span class="pr-sc-kind">{{ sc.before?.kind || 'Scenario' }}</span>
+          <span class="pr-sc-name">
+            @if (sc.kind === 'changed') { <span class="pr-old">{{ sc.before?.name }}</span> }
+            <span [class.pr-new]="sc.kind === 'changed'">{{ sc.name || '(unnamed)' }}</span>
+          </span>
+          @if (sc.kind !== 'unchanged') { <span class="pr-badge" [class]="'pr-badge ' + sc.kind">{{ sc.kind }}</span> }
+          <span class="pr-id">{{ sc.id }}</span>
+        </div>
+
+        @for (st of sc.steps; track st.key; let i = $index) {
+          <label class="pr-row" [class]="'pr-row ' + st.kind" [class.rejected]="st.kind !== 'unchanged' && !st.accepted" [style.animation-delay.ms]="si * 50 + i * 25"
+            [attr.data-kind]="st.kind" [attr.data-step-id]="st.id">
+            @if (st.kind !== 'unchanged') {
+              <input type="checkbox" [(ngModel)]="st.accepted" [attr.aria-label]="'Accept ' + st.kind + ' step ' + st.text">
+            } @else { <span class="pr-cb-space"></span> }
+            <span class="pr-mark" aria-hidden="true">{{ mark(st.kind) }}</span>
+            <span class="kw-chip" [class]="kwClass(st.keyword)">{{ st.keyword }}</span>
+            <span class="pr-text">
+              @if (st.kind === 'changed' && st.before) {
+                <span class="pr-old">@if (st.before.keyword !== st.keyword) {<span>{{ st.before.keyword }} </span>}{{ st.before.text }}</span>
+              }
+              <span [class.pr-new]="st.kind === 'changed'">{{ st.text }}</span>
+              @if (st.quote && st.kind !== 'removed') {
+                <span class="pr-quote" [title]="st.quote"><mat-icon>format_quote</mat-icon>{{ quote(st) }}</span>
+              }
+              @if (st.kind === 'removed' && boundCount(st)) {
+                <span class="pr-warn"><mat-icon>link</mat-icon>Used by {{ boundCount(st) }} recorded {{ boundCount(st) === 1 ? 'test' : 'tests' }} — kept unless you tick it</span>
+              } @else if (boundCount(st) && st.kind !== 'added') {
+                <span class="pr-keep" title="Recorded tests bound to this step keep their binding"><mat-icon>link</mat-icon>binding kept</span>
+              }
+            </span>
+            <span class="pr-id">{{ st.id }}</span>
+          </label>
+        }
+      </section>
+    }
+  </div>
+
+  <footer class="pr-foot">
+    <button type="button" class="btn btn-ghost" (click)="discard.emit()" [disabled]="applying" data-review-discard>Discard</button>
+    <span class="pr-spacer"></span>
+    @if (counts.total) {
+      <button type="button" class="btn btn-secondary" (click)="applySelected()" [disabled]="applying || !counts.accepted" data-review-apply>
+        Apply {{ counts.accepted }} of {{ counts.total }}
+      </button>
+      <button type="button" class="btn btn-primary" (click)="acceptAll()" [disabled]="applying" data-review-accept-all>
+        <mat-icon>done_all</mat-icon>{{ applying ? 'Saving…' : 'Accept all' }}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary" (click)="applySelected()" [disabled]="applying" data-review-apply>Link quotes &amp; close</button>
+    }
+  </footer>
+</div>

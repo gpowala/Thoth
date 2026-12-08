@@ -208,3 +208,18 @@
     animation: none;
   }
 }
+
+.split-page {
+  display: flex;
+  height: 100vh;
+}
+
+/* The steps column scrolls on its own; the plan pane keeps the full height. */
+.split-page > .container {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+

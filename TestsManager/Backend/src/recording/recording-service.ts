@@ -10,7 +10,7 @@ import { TargetMeta } from './events/target-meta';
 import { CodegenProject, generatePlaywrightProject, SessionSection, thothVisualVersion } from './playwright-codegen';
 import { LiveCode } from './live-code';
 import { SaveState, TestFileSaver } from '../thoth/test-file-saver';
-import { normalizeKeyword } from '../thoth/markers';
+import { normalizeKeyword, normalizeNotes } from '../thoth/markers';
 import { RecordingSession, SessionBinding } from './recording-session';
 import { InsertRequest, StepInsert, placeInsert } from './step-inserts';
 import { ThotLayout, ensureThotLayout } from '../thoth/repository-scanner';
@@ -97,6 +97,8 @@ export class RecordingService {
                 keyword: normalizeKeyword(s.keyword),
                 title: s.title ? String(s.title).replace(/\s+/g, ' ').trim().slice(0, 300) : undefined,
                 planStepId: s.planStepId ? String(s.planStepId).replace(/[^A-Za-z0-9_-]/g, '') : undefined,
+                planFragmentId: s.planFragmentId ? String(s.planFragmentId).replace(/[^A-Za-z0-9_-]/g, '') : undefined,
+                notes: normalizeNotes(s.notes),
                 fromKey: s.fromKey,
                 toKey: s.toKey
             }))

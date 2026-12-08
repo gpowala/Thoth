@@ -117,3 +117,57 @@
 @media (prefers-reduced-motion: reduce) {
   .py-row, .py-ready { animation: none; }
 }
+
+/* AI (GitHub Copilot) card — reuses the Python card's status rows */
+.ai-card { margin-top: 16px; }
+.ai-pill {
+  margin-left: 4px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600;
+  background: var(--surface-2); color: var(--text-2); animation: tick-pop var(--dur-3) var(--ease-out);
+}
+.ai-pill[data-state='connected'] { background: var(--success-soft); color: var(--success); }
+.ai-pill[data-state='not-configured'] { background: var(--warning-soft); color: var(--warning); }
+.ai-pill[data-state='rejected'],
+.ai-pill[data-state='sdk-error'],
+.ai-pill[data-state='unavailable'] { background: var(--danger-soft); color: var(--danger); }
+
+.ai-hint { font-size: 11.5px; color: var(--text-1); letter-spacing: 0.04em; }
+.ai-login { font-weight: 600; color: var(--text-1); }
+.ai-link {
+  margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--text-3); cursor: pointer;
+  transition: color var(--dur-1) ease;
+}
+.ai-link:hover:not(:disabled) { color: var(--danger); }
+
+.ai-env { display: block; margin-top: 8px; color: var(--warning); }
+.ai-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 16px; }
+.ai-model-field .select { max-width: 320px; }
+.ai-token-row { display: flex; align-items: center; gap: 6px; }
+.ai-token-row .input { flex: 1; min-width: 0; }
+.ai-token-row .btn { white-space: nowrap; }
+.ai-token-row .btn mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.ai-token-row .btn mat-spinner { --mdc-circular-progress-active-indicator-color: var(--text-1); }
+
+.ai-error, .ai-result {
+  display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--danger);
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+.ai-error { margin-top: 6px; }
+.ai-error mat-icon, .ai-result mat-icon { flex: none; font-size: 16px; width: 16px; height: 16px; margin-top: 1px; }
+.ai-result {
+  margin-top: 14px; padding: 9px 12px; border: 1px solid rgba(242, 85, 90, 0.35); border-radius: var(--radius); background: var(--danger-soft);
+}
+.ai-result.ok { color: var(--success); border-color: rgba(62, 207, 142, 0.35); background: var(--success-soft); }
+.ai-result strong { font-weight: 600; }
+
+.ai-banner {
+  display: flex; gap: 10px; padding: 12px 14px; border: 1px solid rgba(242, 85, 90, 0.35); border-radius: var(--radius);
+  background: var(--danger-soft); color: var(--danger); animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+.ai-banner mat-icon { flex: none; font-size: 18px; width: 18px; height: 18px; }
+.ai-banner-title { font-size: 13px; font-weight: 600; }
+.ai-banner-text { margin-top: 2px; font-size: 12.5px; color: var(--text-2); }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-pill, .ai-error, .ai-result, .ai-banner { animation: none; }
+}

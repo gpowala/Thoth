@@ -6,29 +6,39 @@ import {
   HostListener,
   Input,
   OnChanges,
+  OnDestroy,
   Output,
   SimpleChanges,
   inject
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CdkDragDrop, DragDropModule, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Plan, PlanScenario, PlanStep, SECTION_KEYWORDS } from '../../../../models/workspace';
+import { Subject, Subscription, debounceTime, switchMap, catchError, EMPTY } from 'rxjs';
+import { Plan, PlanFragment, PlanScenario, PlanStep, SECTION_KEYWORDS } from '../../../../models/workspace';
+import { NarrativeEditorComponent, TextRange } from '../../../../shared/narrative-editor/narrative-editor.component';
+import { SECTION_PALETTE, fragmentTitle, makeFragment, nextFragmentId } from '../../../../shared/sections';
 import { WorkspaceHttpService } from '../../../../services/workspace-http-service';
+import { AiHttpService } from '../../../../services/ai-http-service';
+import { AiButtonComponent } from '../../../../shared/ai-button/ai-button.component';
+import { PlanReviewComponent } from '../../../../shared/plan-review/plan-review.component';
+import { AiPlanController } from '../../../../shared/ai-plan-controller';
+import { PlanReview, applyReview } from '../../../../shared/ai-plan';
 
 /** Editor for a `.plan` file: Feature, scenarios and Given/When/Then steps. */
 @Component({
   selector: 'app-plan-editor',
   standalone: true,
-  imports: [FormsModule, DragDropModule, MatIconModule],
+  imports: [FormsModule, RouterLink, DragDropModule, MatIconModule, NarrativeEditorComponent, AiButtonComponent, PlanReviewComponent],
   templateUrl: './plan-editor.component.html',
   styleUrl: './plan-editor.component.css'
 })
-export class PlanEditorComponent implements OnChanges {
+export class PlanEditorComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) repositoryId!: number;
   @Input({ required: true }) path!: string;
-  /** Plan step id → tests whose sections are bound to it. */
+  /** Plan step / fragment id → tests whose sections are bound to it. */
   @Input() usage: Partial<Record<string, string[]>> = {};
 
   @Output() saved = new EventEmitter<Plan>();
@@ -45,10 +55,115 @@ export class PlanEditorComponent implements OnChanges {
   private modifiedAt = '';
   private snackBar = inject(MatSnackBar);
 
-  constructor(private workspace: WorkspaceHttpService, private host: ElementRef<HTMLElement>, private cdr: ChangeDetectorRef) {}
+  /** Narrative text selection (to highlight / re-anchor). */
+  textSel: TextRange | null = null;
+  activeFragment: string | null = null;
+  private anchor$ = new Subject<void>();
+  private subscription: Subscription;
+
+  /** AI ✦: generate Gherkin from the narrative, then review and apply. */
+  readonly ai: AiPlanController;
+
+  constructor(private workspace: WorkspaceHttpService, private host: ElementRef<HTMLElement>, private cdr: ChangeDetectorRef, aiService: AiHttpService) {
+    this.ai = new AiPlanController(aiService, workspace, () => this.cdr.markForCheck());
+    // Live fragment positions while the narrative is edited.
+    this.subscription = this.anchor$.pipe(
+      debounceTime(200),
+      switchMap(() => {
+        const draft = this.draft;
+        if (!draft) return EMPTY;
+        const text = draft.narrative ?? '';
+        return this.workspace.anchorFragments(text, draft.fragments ?? []).pipe(
+          catchError(() => EMPTY),
+          switchMap(r => (this.draft === draft && (draft.narrative ?? '') === text ? [r] : EMPTY))
+        );
+      })
+    ).subscribe(r => {
+      if (this.draft) this.draft.fragments = r.fragments;
+      this.cdr.detectChanges();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.subscription.unsubscribe();
+    this.ai.destroy();
+  }
+
+  get stepTotal(): number {
+    return this.draft?.scenarios.reduce((n, s) => n + s.steps.length, 0) ?? 0;
+  }
+
+  generateGherkin(instructions: string): void {
+    if (!this.draft) return;
+    this.ai.generate({ repositoryId: this.repositoryId, path: this.path, plan: this.draft, narrative: this.draft.narrative ?? '' }, instructions);
+  }
+
+  /** Accepted changes are merged into the draft (step ids kept, quotes linked as highlights) and saved. */
+  applyAiReview(review: PlanReview): void {
+    const draft = this.draft;
+    if (!draft) return;
+    const merged = applyReview(draft, review, draft.narrative ?? '', draft.fragments ?? []);
+    this.draft = { ...merged.plan, fragments: merged.fragments };
+    this.ai.discard();
+    this.save();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Narrative + highlights
+  // ---------------------------------------------------------------------------
+
+  onNarrative(text: string): void {
+    if (!this.draft) return;
+    this.draft.narrative = text;
+    this.textSel = null;
+    this.anchor$.next();
+  }
+
+  get fragmentColorMap(): Record<string, string> {
+    const out: Record<string, string> = {};
+    (this.draft?.fragments ?? []).forEach((f, i) => (out[f.id] = SECTION_PALETTE[i % SECTION_PALETTE.length]));
+    return out;
+  }
+
+  highlightSelection(): void {
+    const draft = this.draft;
+    if (!draft || !this.textSel) return;
+    const fragment = makeFragment(draft.narrative ?? '', this.textSel.start, this.textSel.end, nextFragmentId(draft.fragments ?? []));
+    if (!fragment) return;
+    draft.fragments = [...(draft.fragments ?? []), fragment];
+    this.textSel = null;
+  }
+
+  reanchor(fragment: PlanFragment): void {
+    const draft = this.draft;
+    if (!draft || !this.textSel) return;
+    const fresh = makeFragment(draft.narrative ?? '', this.textSel.start, this.textSel.end, fragment.id);
+    if (!fresh) return;
+    draft.fragments = (draft.fragments ?? []).map(f => (f.id === fragment.id ? fresh : f));
+    this.textSel = null;
+  }
+
+  removeFragment(fragment: PlanFragment): void {
+    if (!this.draft) return;
+    if (this.usage[fragment.id]?.length && !window.confirm('Recorded tests are bound to this highlight. Remove it anyway?')) return;
+    this.draft.fragments = (this.draft.fragments ?? []).filter(f => f.id !== fragment.id);
+  }
+
+  fragmentById(id?: string): PlanFragment | undefined {
+    return id ? this.draft?.fragments?.find(f => f.id === id) : undefined;
+  }
+
+  quote(f: PlanFragment): string {
+    return fragmentTitle(f.quote, 90);
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['path'] || changes['repositoryId']) this.load();
+    if (changes['path'] || changes['repositoryId']) {
+      this.ai.cancel();
+      this.ai.review = null;
+      this.ai.error = null;
+      this.load();
+    }
   }
 
   get dirty(): boolean {

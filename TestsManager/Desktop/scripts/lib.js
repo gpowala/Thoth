@@ -10,6 +10,8 @@ const paths = {
     frontendDir: path.join(testsManagerDir, 'Frontend'),
     frontendDist: path.join(testsManagerDir, 'Frontend', 'dist', 'thot-test-manager', 'browser'),
     backendStaging: path.join(desktopDir, 'staging', 'backend'),
+    aiServiceDir: path.join(testsManagerDir, 'AiService'),
+    aiStaging: path.join(desktopDir, 'staging', 'aiservice'),
     nodeResourceDir: path.join(desktopDir, 'resources', 'node')
 };
 

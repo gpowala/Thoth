@@ -1,9 +1,11 @@
 // Builds everything the desktop app consumes, using each project's own scripts:
 //   1. Backend  -> Backend/dist            (npm run build)
 //   2. Frontend -> Frontend/dist/...       (npm run build)
-//   3. Backend production node_modules     (staging/backend)
-//   4. Portable node.exe                   (resources/node)
-//   5. Check the Python resources          (../python -> resources/python: install.bat, thoth_visual.py, ...)
+//   3. AiService -> AiService/dist         (npm run build)
+//   4. Backend production node_modules     (staging/backend)
+//   5. AiService production node_modules   (staging/aiservice, incl. the Copilot runtime package)
+//   6. Portable node.exe                   (resources/node)
+//   7. Check the Python resources          (../python -> resources/python: install.bat, thoth_visual.py, ...)
 // Packaging itself is done by electron-builder (see "pack"/"dist" scripts).
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +20,9 @@ function buildProject(dir) {
 
 buildProject(paths.backendDir);
 buildProject(paths.frontendDir);
+buildProject(paths.aiServiceDir);
 run(process.execPath, [path.join(__dirname, 'prepare-backend.js')], paths.desktopDir);
+run(process.execPath, [path.join(__dirname, 'prepare-ai.js')], paths.desktopDir);
 run(process.execPath, [path.join(__dirname, 'prepare-node.js')], paths.desktopDir);
 
 const pythonDir = path.resolve(paths.desktopDir, '..', 'python');

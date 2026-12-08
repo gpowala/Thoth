@@ -12,11 +12,16 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { Plan, PlanStep, SECTION_KEYWORDS, Section } from '../../models/workspace';
+import { Plan, PlanFragment, PlanStep, SECTION_KEYWORDS, Section } from '../../models/workspace';
 import { fadeRise } from '../animations';
 import {
+  PLAN_FRAGMENT_MIME,
+  PLAN_STEP_MIME,
   Range,
+  assignFragment,
   assignPlanStep,
+  fragmentTitle,
+  sectionColors,
   flattenPlan,
   newSectionId,
   normalizeSections,
@@ -44,7 +49,6 @@ interface Group {
   items: SectionedItem[];
 }
 
-const PLAN_STEP_MIME = 'application/x-thoth-plan-step';
 
 /**
  * Renders steps grouped into Gherkin-like section bands. Click / shift-click
@@ -72,9 +76,13 @@ export class SectionedStepsComponent implements OnChanges {
   @Input() itemTemplate: TemplateRef<any> | null = null;
   /** Without a repository there are no plans to choose from. */
   @Input() plansAvailable = true;
+  /** The inline plan panel; hosts with the plan pane hide it. */
+  @Input() showPlanPanel = true;
 
   @Output() sectionsChange = new EventEmitter<Section[]>();
   @Output() planPathChange = new EventEmitter<string | null>();
+  /** Selected range of step positions (in `order`), or null. */
+  @Output() selectionChange = new EventEmitter<Range | null>();
 
   readonly keywords = SECTION_KEYWORDS;
 
@@ -90,6 +98,10 @@ export class SectionedStepsComponent implements OnChanges {
   newTitle = '';
   dropKey: string | null = null;
   draggingStep: string | null = null;
+  colors = new Map<string, string>();
+  /** Sections whose notes editor is open. */
+  notesOpen = new Set<string>();
+  private lastSelectionKey = '';
 
   constructor(private cdr: ChangeDetectorRef) {}
 
@@ -102,8 +114,17 @@ export class SectionedStepsComponent implements OnChanges {
     this.groups = this.buildGroups(sections);
     this.planSteps = flattenPlan(this.plan);
     this.assigned = new Map(sections.filter(s => s.planStepId).map(s => [s.planStepId!, s]));
+    this.colors = sectionColors(this.order, sections);
     if (this.selection && this.selection[1] >= this.order.length) this.clearSelection();
     this.applyFilter();
+  }
+
+  private notifySelection(): void {
+    const s = this.selection;
+    const key = s ? `${s[0]}:${s[1]}` : '';
+    if (key === this.lastSelectionKey) return;
+    this.lastSelectionKey = key;
+    this.selectionChange.emit(s ? [s[0], s[1]] : null);
   }
 
   private buildGroups(sections: Section[]): Group[] {
@@ -153,6 +174,11 @@ export class SectionedStepsComponent implements OnChanges {
     return !!s && idx >= s[0] && idx <= s[1];
   }
 
+  /** Shift+click extends the step selection, not the browser's text selection (which can reach into other editors). */
+  onItemMousedown(event: MouseEvent): void {
+    if (event.shiftKey && !(event.target as HTMLElement).closest('input, textarea, select')) event.preventDefault();
+  }
+
   onItemClick(event: MouseEvent, item: SectionedItem): void {
     const target = event.target as HTMLElement;
     if (target.closest('button, a, input, select, textarea, .event-envelope')) return;
@@ -165,15 +191,20 @@ export class SectionedStepsComponent implements OnChanges {
     } else {
       this.anchor = this.focus = idx;
     }
+    this.notifySelection();
   }
 
   selectSection(section: Section): void {
     const r = rangeOf(this.order, section);
     if (r) [this.anchor, this.focus] = r;
+    this.notifySelection();
+    this.cdr.markForCheck();
   }
 
   clearSelection(): void {
     this.anchor = this.focus = null;
+    this.notifySelection();
+    this.cdr.markForCheck();
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -246,6 +277,51 @@ export class SectionedStepsComponent implements OnChanges {
     this.emit(updateSection(this.sections, section.id, { planStepId: undefined }));
   }
 
+  unbindFragment(section: Section): void {
+    this.emit(updateSection(this.sections, section.id, { planFragmentId: undefined }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notes
+  // ---------------------------------------------------------------------------
+
+  toggleNotes(section: Section): void {
+    this.notesOpen.has(section.id) ? this.notesOpen.delete(section.id) : this.notesOpen.add(section.id);
+  }
+
+  setNotes(section: Section, value: string): void {
+    const notes = value.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/^\n+|\n+$/g, '');
+    if ((section.notes ?? '') === notes) return;
+    this.emit(updateSection(this.sections, section.id, { notes: notes.trim() ? notes : undefined }));
+  }
+
+  /** Ctrl+Enter saves and closes; Escape closes (saving on blur). */
+  onNotesKey(event: KeyboardEvent, section: Section, area: HTMLTextAreaElement): void {
+    if ((event.key === 'Enter' && (event.ctrlKey || event.metaKey)) || event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.setNotes(section, area.value);
+      this.notesOpen.delete(section.id);
+    }
+  }
+
+  notesPreview(notes: string): string {
+    const first = notes.split('\n').find(l => l.trim()) ?? '';
+    return first.length > 140 ? first.slice(0, 139) + '\u2026' : first;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fragments
+  // ---------------------------------------------------------------------------
+
+  fragment(id?: string | null): PlanFragment | undefined {
+    return id ? this.plan?.fragments?.find(f => f.id === id) : undefined;
+  }
+
+  fragmentLabel(f: PlanFragment): string {
+    return fragmentTitle(f.quote, 48);
+  }
+
   // ---------------------------------------------------------------------------
   // Plan
   // ---------------------------------------------------------------------------
@@ -288,7 +364,8 @@ export class SectionedStepsComponent implements OnChanges {
   }
 
   onItemDragOver(event: DragEvent, item: SectionedItem): void {
-    if (!event.dataTransfer?.types.includes(PLAN_STEP_MIME)) return;
+    const types = event.dataTransfer?.types ?? [];
+    if (!event.dataTransfer || (!types.includes(PLAN_STEP_MIME) && !types.includes(PLAN_FRAGMENT_MIME))) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'link';
     this.dropKey = item.ownerKey;
@@ -298,17 +375,24 @@ export class SectionedStepsComponent implements OnChanges {
     if (this.dropKey === item.ownerKey) this.dropKey = null;
   }
 
-  /** Dropping a plan step on a step binds it to the selection (if the step is in it) or to that step. */
+  /**
+   * Dropping a plan step or a narrative fragment on a step binds it to the selection
+   * (if the step is in it) or to that step.
+   */
   onItemDrop(event: DragEvent, item: SectionedItem): void {
-    const id = event.dataTransfer?.getData(PLAN_STEP_MIME);
+    const stepId = event.dataTransfer?.getData(PLAN_STEP_MIME);
+    const fragmentId = event.dataTransfer?.getData(PLAN_FRAGMENT_MIME);
     this.dropKey = null;
     this.draggingStep = null;
-    const step = this.planStep(id);
-    if (!step) return;
+    const step = this.planStep(stepId);
+    const fragment = this.fragment(fragmentId);
+    if (!step && !fragment) return;
     event.preventDefault();
     const idx = this.order.indexOf(item.ownerKey);
     const range: Range = this.isSelected(item) && this.selection ? this.selection : [idx, idx];
-    this.emit(assignPlanStep(this.order, this.sections, step, range));
+    this.emit(step
+      ? assignPlanStep(this.order, this.sections, step, range)
+      : assignFragment(this.order, this.sections, fragment!, range, this.newKeyword));
     this.clearSelection();
   }
 

@@ -24,6 +24,9 @@ export interface SessionSection {
     keyword: string;
     title?: string;
     planStepId?: string;
+    planFragmentId?: string;
+    /** Free multi-line context for the section. */
+    notes?: string;
     fromKey: string;
     toKey: string;
 }
@@ -278,7 +281,7 @@ export function generatePlaywrightProject(events: SerializedEvent[], options: Co
         const [lo, hi] = a <= b ? [a, b] : [b, a];
         const inside = items.map((it, i) => (it.ownerTo >= lo && it.ownerFrom <= hi ? i : -1)).filter(i => i >= 0);
         if (!inside.length) return [];
-        return [{ id: s.id, keyword: normalizeKeyword(s.keyword), title: s.title?.trim() || undefined, planStep: s.planStepId || undefined, from: inside[0], to: inside[inside.length - 1] }];
+        return [{ id: s.id, keyword: normalizeKeyword(s.keyword), title: s.title?.trim() || undefined, planStep: s.planStepId || undefined, planFragment: s.planFragmentId || undefined, notes: s.notes || undefined, from: inside[0], to: inside[inside.length - 1] }];
     });
 
     const body = renderItems(items, sections, INDENT);

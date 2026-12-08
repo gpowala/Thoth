@@ -10,6 +10,7 @@
     "smoke-test": "electron . --smoke-test",
     "build:all": "node scripts/build-all.js",
     "prepare:backend": "node scripts/prepare-backend.js",
+    "prepare:ai": "node scripts/prepare-ai.js",
     "prepare:node": "node scripts/prepare-node.js",
     "pack": "node scripts/build-all.js && electron-builder --dir --publish never",
     "dist": "node scripts/build-all.js && electron-builder --publish never"
@@ -42,6 +43,24 @@
       {
         "from": "staging/backend/node_modules",
         "to": "backend/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../AiService/dist",
+        "to": "aiservice/dist",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../AiService/package.json",
+        "to": "aiservice/package.json"
+      },
+      {
+        "from": "staging/aiservice/node_modules",
+        "to": "aiservice/node_modules",
         "filter": [
           "**/*"
         ]

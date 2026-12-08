@@ -1,3 +1,4 @@
+<div class="split-page" [class.has-pane]="!!structure">
 <div class="container">
   @if (loading && !structure) {
     <div class="te-loading">
@@ -43,10 +44,6 @@
           <mat-icon>code</mat-icon>Code
           @if (dirty) { <span class="tab-badge live">edited</span> }
         </button>
-        <button type="button" role="tab" class="tab" [class.active]="activeTab === 'plan'" [attr.aria-selected]="activeTab === 'plan'" (click)="setTab('plan')">
-          <mat-icon>event_note</mat-icon>Plan
-          @if (plan) { <span class="tab-badge">{{ planAssigned() }}/{{ planStepCount() }}</span> }
-        </button>
         <button type="button" role="tab" class="tab" [class.active]="activeTab === 'run'" [attr.aria-selected]="activeTab === 'run'" (click)="setTab('run')">
           <mat-icon>play_circle</mat-icon>Run
           @if (runStatus) { <span [class]="'tab-badge run-badge run-' + runStatus">{{ runStatus }}</span> }
@@ -56,12 +53,6 @@
       @if (activeTab === 'code') {
         <div class="tab-panel">
           <app-live-code [code]="script" [title]="dirty ? 'Test script (unsaved edits)' : 'Test script'" [subtitle]="'thot/' + path"></app-live-code>
-        </div>
-      }
-
-      @if (activeTab === 'plan') {
-        <div class="tab-panel">
-          <app-plan-status [plan]="plan" [planPath]="planPath" [sections]="sections" [order]="order" (openPlan)="openPlan()" (showStep)="setTab('steps')"></app-plan-status>
         </div>
       }
 
@@ -91,6 +82,8 @@
             [plans]="plans"
             [planPath]="planPath"
             [plansAvailable]="true"
+            [showPlanPanel]="false"
+            (selectionChange)="stepSelection = $event"
             [filter]="stepFilter"
             [itemTemplate]="stepCard"
             (sectionsChange)="onSections($event)"
@@ -196,5 +189,22 @@
         (cancelled)="closePicker()"
       ></app-step-insert-picker>
     }
+  }
+</div>
+  @if (structure) {
+    <app-plan-pane
+      [repositoryId]="repoId"
+      [plans]="plans"
+      [planPath]="planPath"
+      [sections]="sections"
+      [order]="order"
+      [selectionCount]="stepSelection ? stepSelection[1] - stepSelection[0] + 1 : 0"
+      [defaultPlanName]="testTitle"
+      (planPathChange)="onPlanPath($event)"
+      (planChange)="plan = $event"
+      (planCreated)="onPlanCreated($event)"
+      (sectionRequest)="onSectionRequest($event)"
+      (showSection)="stepsView?.selectSection($event)"
+    ></app-plan-pane>
   }
 </div>

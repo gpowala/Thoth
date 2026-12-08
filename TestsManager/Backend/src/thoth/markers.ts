@@ -15,9 +15,11 @@
 //   script      reference inside a test body      ref id label
 //   step        one recorded step                 n type [span]
 //   snippet     inline Python (begin/end args)    id label
-//   section     opens a Gherkin-like section      id keyword title plan-step
+//   section     opens a Gherkin-like section      id keyword title plan-step plan-fragment
+//   note        one line of a section's notes     id=<section id> | <free text>   (see noteLine)
 //   end-section closes the section with that id   id
-//   plan        header line of a .plan file       id
+//   plan        header line of a .plan file       id source model generated
+//   fragment    a narrative span in a .plan file  id quote prefix suffix   (see fragments.ts)
 //   lib         generated shared library file     name version
 
 export const MARKER_PREFIX = '# thoth:';
@@ -158,6 +160,8 @@ export interface SectionHeader {
     title?: string;
     /** Id of the bound plan step (see plan.ts), if any. */
     planStep?: string;
+    /** Id of the bound narrative fragment of the plan, if any. */
+    planFragment?: string;
 }
 
 export interface ScriptHeader {
@@ -171,13 +175,51 @@ export const testHeader = (h: TestHeader): string =>
 
 /** Opens a section (Gherkin-like group of consecutive steps): `# thoth:section id=.. keyword=Given title=".." plan-step=p1`. */
 export const sectionBeginMarker = (s: SectionHeader): string =>
-    formatMarker('section', { id: s.id, keyword: s.keyword, title: s.title, 'plan-step': s.planStep });
+    formatMarker('section', { id: s.id, keyword: s.keyword, title: s.title, 'plan-step': s.planStep, 'plan-fragment': s.planFragment });
+
+// ---------------------------------------------------------------------------
+// Section notes: free multi-line text, one `# thoth:note id=<section> | <line>` per line
+// (the text after "| " is taken verbatim, so it is not parsed as attributes).
+// ---------------------------------------------------------------------------
+
+const NOTE_RE = /^\s*#\s*thoth:note\s+id=([A-Za-z0-9_-]+)\s*\|(.*)$/;
+const MAX_NOTES = 8000;
+
+/** Notes as stored: LF line breaks, no trailing spaces, no leading/trailing blank lines. */
+export function normalizeNotes(value: unknown): string | undefined {
+    const text = String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(l => l.replace(/\s+$/, ''))
+        .join('\n')
+        .replace(/^\n+|\n+$/g, '')
+        .slice(0, MAX_NOTES);
+    return text.trim() ? text : undefined;
+}
+
+/** Marker lines for a section's notes (none when empty). */
+export function noteLines(sectionId: string, notes: string | undefined): string[] {
+    const text = normalizeNotes(notes);
+    return text ? text.split('\n').map(line => `${MARKER_PREFIX}note id=${sectionId} |${line ? ' ' + line : ''}`) : [];
+}
+
+/** Parses a note line; null for anything else. */
+export function parseNoteLine(line: string): { id: string; text: string } | null {
+    const m = NOTE_RE.exec(line);
+    if (!m) return null;
+    return { id: m[1], text: m[2].startsWith(' ') ? m[2].slice(1) : m[2] };
+}
 
 /** Closes the section with the same id: `# thoth:end-section id=..`. */
 export const sectionEndMarker = (id: string): string => formatMarker('end-section', { id });
 
-/** First line of a `.plan` file: `# thoth:plan id=..`. */
-export const planHeader = (id: string): string => formatMarker('plan', { id });
+/** First line of a `.plan` file: `# thoth:plan id=.. [source=ai model=.. generated=..]`. */
+export const planHeader = (id: string, meta: { source?: string; model?: string; generated?: string } = {}): string =>
+    formatMarker('plan', { id, source: meta.source, model: meta.model, generated: meta.generated });
+
+/** A narrative fragment of a plan: `# thoth:fragment id=f1 quote=".." prefix=".." suffix=".."`. */
+export const fragmentMarker = (f: { id: string; quote: string; prefix?: string; suffix?: string }): string =>
+    formatMarker('fragment', { id: f.id, quote: f.quote, prefix: f.prefix, suffix: f.suffix });
 
 export const scriptHeader = (h: ScriptHeader): string =>
     formatMarker('script', { id: h.id, name: h.name, description: h.description });

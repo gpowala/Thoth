@@ -161,6 +161,12 @@ export interface TreeNode {
     plan?: string;
     sections?: number;
     planSteps?: string[];
+    /** Tests: the plan narrative fragment ids bound by sections. */
+    planFragments?: string[];
+    /** Plans: whether the plan has narrative text, its fragment count, and its provenance. */
+    narrative?: boolean;
+    fragments?: number;
+    source?: string;
     /** Plans: number of scenarios / steps. */
     scenarios?: number;
     stepCount?: number;
@@ -277,7 +283,10 @@ export class RepositoryScanner {
                 title: plan.feature || name.slice(0, -5),
                 description: plan.description || undefined,
                 scenarios: plan.scenarios.length,
-                stepCount: planSteps(plan).length
+                stepCount: planSteps(plan).length,
+                narrative: !!plan.narrative,
+                fragments: plan.fragments.length,
+                source: plan.source
             };
         }
         if (!isPython) return base;
@@ -299,6 +308,7 @@ export class RepositoryScanner {
                 plan: header.attrs['plan'] || undefined,
                 sections: markers.filter(m => m.kind === 'section').length,
                 planSteps: markers.filter(m => m.kind === 'section' && m.attrs['plan-step']).map(m => m.attrs['plan-step']),
+                planFragments: markers.filter(m => m.kind === 'section' && m.attrs['plan-fragment']).map(m => m.attrs['plan-fragment']),
                 baselines: countFiles(path.join(path.dirname(abs), stem, 'baselines'))
             };
         }

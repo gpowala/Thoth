@@ -1,3 +1,4 @@
+<div class="split-page" [class.has-pane]="showPane">
 <div class="container">
   @switch (status) {
     <!-- Session setup -->
@@ -143,10 +144,6 @@
             <mat-icon>code</mat-icon>Code
             @if (unseenCode) { <span class="tab-badge live">new</span> }
           </button>
-          <button type="button" role="tab" class="tab" [class.active]="activeTab === 'plan'" [attr.aria-selected]="activeTab === 'plan'" (click)="setTab('plan')">
-            <mat-icon>event_note</mat-icon>Plan
-            @if (plan) { <span class="tab-badge">{{ planAssigned() }}/{{ planStepCount() }}</span> }
-          </button>
           @if (session.repositoryId) {
             <button type="button" role="tab" class="tab" [class.active]="activeTab === 'run'" [attr.aria-selected]="activeTab === 'run'" (click)="setTab('run')">
               <mat-icon>play_circle</mat-icon>Run
@@ -182,19 +179,6 @@
           </div>
         }
 
-        @if (activeTab === 'plan') {
-          <div class="tab-panel">
-            <app-plan-status
-              [plan]="plan"
-              [planPath]="session.status.planPath"
-              [sections]="session.status.sections"
-              [order]="eventOrder"
-              (openPlan)="openPlan()"
-              (showStep)="setTab('steps')"
-            ></app-plan-status>
-          </div>
-        }
-
         <div class="tab-panel steps-panel" [hidden]="activeTab !== 'steps'">
         <div class="filter-bar" role="tablist">
           @for (f of stepFilters; track f.id) {
@@ -214,6 +198,8 @@
             [plans]="planChoices"
             [planPath]="session.status.planPath"
             [plansAvailable]="!!session.repositoryId"
+            [showPlanPanel]="!showPane"
+            (selectionChange)="stepSelection = $event"
             [filter]="stepFilter"
             [itemTemplate]="stepCard"
             (sectionsChange)="saveStructure($event, session.status.planPath)"
@@ -391,5 +377,22 @@
         ></app-step-insert-picker>
       }
     }
+  }
+</div>
+  @if (showPane) {
+    <app-plan-pane
+      [repositoryId]="session.repositoryId"
+      [plans]="planChoices"
+      [planPath]="session.status.planPath"
+      [sections]="session.status.sections"
+      [order]="sectionOrder"
+      [selectionCount]="stepSelection ? stepSelection[1] - stepSelection[0] + 1 : 0"
+      [defaultPlanName]="session.name"
+      (planPathChange)="saveStructure(session.status.sections, $event)"
+      (planChange)="plan = $event"
+      (planCreated)="onPlanCreated($event)"
+      (sectionRequest)="onSectionRequest($event)"
+      (showSection)="stepsView?.selectSection($event)"
+    ></app-plan-pane>
   }
 </div>

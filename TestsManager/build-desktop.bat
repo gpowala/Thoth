@@ -3,8 +3,10 @@ setlocal enableextensions
 
 rem ============================================================
 rem  Thot Tests Manager - desktop app build
-rem  Builds Backend + Frontend and packages them with Electron,
-rem  bundling python\ (install.bat, run-test.bat, thoth_visual.py).
+rem  Builds Backend + Frontend + AiService and packages them with
+rem  Electron, bundling python\ (install.bat, run-test.bat,
+rem  thoth_visual.py) and the GitHub Copilot SDK runtime for the
+rem  AI service (aiservice\, about 230 MB).
 rem  The NSIS installer checks for Python 3.9+ and runs install.bat
 rem  (see Desktop\installer\installer.nsh).
 rem
@@ -16,6 +18,7 @@ rem ============================================================
 set "ROOT=%~dp0"
 set "BACKEND=%ROOT%Backend"
 set "FRONTEND=%ROOT%Frontend"
+set "AISERVICE=%ROOT%AiService"
 set "DESKTOP=%ROOT%Desktop"
 set "RELEASE=%DESKTOP%\release"
 set "RC=0"
@@ -49,6 +52,7 @@ if errorlevel 1 (
 rem --- Install dependencies where missing ----------------------
 call :install "%BACKEND%" Backend || goto :failed
 call :install "%FRONTEND%" Frontend || goto :failed
+call :install "%AISERVICE%" AiService || goto :failed
 call :install "%DESKTOP%" Desktop || goto :failed
 
 rem --- Clean previous output so only fresh files are listed ----
@@ -62,7 +66,7 @@ if exist "%RELEASE%" (
   )
 )
 
-rem --- Build Backend + Frontend and package (Desktop scripts) --
+rem --- Build Backend + Frontend + AiService, package (Desktop) --
 echo [build] npm run %MODE%  ^(in Desktop^)
 pushd "%DESKTOP%"
 call npm run %MODE%

@@ -20,6 +20,11 @@ export interface TreeNode {
   plan?: string;
   sections?: number;
   planSteps?: string[];
+  /** Tests: narrative fragment ids bound by sections. Plans: has narrative, fragment count, provenance. */
+  planFragments?: string[];
+  narrative?: boolean;
+  fragments?: number;
+  source?: string;
   scenarios?: number;
   stepCount?: number;
 }
@@ -79,6 +84,21 @@ export interface PlanStep {
   id: string;
   keyword: string;
   text: string;
+  /** Narrative fragment the step came from. */
+  from?: string;
+}
+
+/** A span of a plan's narrative (quote + context); positions are computed by the backend. */
+export interface PlanFragment {
+  id: string;
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  /** Current position in the narrative (end exclusive); absent when orphaned. */
+  start?: number;
+  end?: number;
+  match?: 'exact' | 'context' | 'fuzzy';
+  orphaned?: boolean;
 }
 
 export interface PlanScenario {
@@ -92,7 +112,24 @@ export interface Plan {
   id: string;
   feature: string;
   description: string;
+  /** Human-written plan text ('' when none). */
+  narrative?: string;
+  fragments?: PlanFragment[];
+  /** 'ai' when the Gherkin was generated (with model and time). */
+  source?: string;
+  model?: string;
+  generated?: string;
   scenarios: PlanScenario[];
+}
+
+/** Tests bound to a plan, by plan step and by narrative fragment. */
+export interface PlanUsage {
+  path: string;
+  tests: { path: string; title: string; steps: string[]; fragments: string[] }[];
+  byStep: Record<string, string[]>;
+  byFragment: Record<string, string[]>;
+  /** Notes of sections bound to the plan's steps / fragments (AI context). */
+  notes?: { test: string; section: string; keyword: string; planStepId?: string; planFragmentId?: string; text: string }[];
 }
 
 export interface PlanFile {
@@ -107,6 +144,10 @@ export interface Section {
   keyword: string;
   title?: string;
   planStepId?: string;
+  /** Bound narrative fragment of the plan. */
+  planFragmentId?: string;
+  /** Free multi-line context for people and the AI. */
+  notes?: string;
   fromKey: string;
   toKey: string;
 }

@@ -11,6 +11,7 @@ import { getConfig, setConfig } from './utils/app-config';
 import { resolveDataPath } from './utils/data-dir';
 import { RepositoryScanner, ThotLayout, ensureThotLayout } from './thoth/repository-scanner';
 import { JobManager } from './python/jobs';
+import { createAiProxy } from './ai/ai-proxy';
 import { pythonStatus, resolveArtifact, startInstall, startTestRun } from './python/python-service';
 import {
     WorkspaceError,
@@ -20,6 +21,8 @@ import {
     deleteItem,
     moveItem,
     readPlanFile,
+    planUsage,
+    anchorPlanFragments,
     readTestStructure,
     resolveTestImage,
     previewTestStructure,
@@ -37,6 +40,18 @@ const path = require('path');
 const app = express();
 // PORT env var (e.g. set by the desktop shell) > first CLI argument > 3000.
 const port = Number(process.env.PORT) || Number(process.argv[2]) || 3000;
+
+// AI features live in a separate service (THOTH_AI_URL); forward /ai/* unchanged,
+// before the JSON parser so request bodies and SSE responses stream through.
+app.use('/ai', (req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+}, createAiProxy());
 
 app.use(express.json());
 
@@ -875,6 +890,26 @@ app.delete('/workspace/item', async (req: Request, res: Response) => {
     }
 });
 
+// Tests bound to a plan, by plan step and by narrative fragment.
+app.get('/workspace/plan/usage', async (req: Request, res: Response) => {
+    try {
+        const layout = await layoutFor(req.query.repositoryId as string);
+        res.status(200).json(planUsage(layout, req.query.path as string));
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+// Positions of fragments in an (unsaved) narrative: { narrative, fragments } -> anchored fragments.
+app.post('/workspace/plan/anchor', (req: Request, res: Response) => {
+    try {
+        const { narrative, fragments } = req.body ?? {};
+        res.status(200).json({ fragments: anchorPlanFragments(narrative, fragments) });
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
 app.get('/workspace/plan', async (req: Request, res: Response) => {
     try {
         const layout = await layoutFor(req.query.repositoryId as string);
@@ -886,9 +921,9 @@ app.get('/workspace/plan', async (req: Request, res: Response) => {
 
 app.post('/workspace/plan', async (req: Request, res: Response) => {
     try {
-        const { repositoryId, folder, name, description } = req.body ?? {};
+        const { repositoryId, folder, name, description, narrative, textOnly } = req.body ?? {};
         const layout = await layoutFor(repositoryId);
-        res.status(201).json(readPlanFile(layout, createPlanFile(layout, { folder, name, description })));
+        res.status(201).json(readPlanFile(layout, createPlanFile(layout, { folder, name, description, narrative, textOnly: !!textOnly })));
     } catch (error) {
         sendError(res, error);
     }

@@ -11,7 +11,8 @@ import { JobStatus } from '../../../../models/python';
 import { WorkspaceHttpService, planOptions } from '../../../../services/workspace-http-service';
 import { SectionedItem, SectionedStepsComponent, StepFilter } from '../../../../shared/sectioned-steps/sectioned-steps.component';
 import { LiveCodeComponent } from '../../../../shared/live-code/live-code.component';
-import { PlanStatusComponent } from '../../../../shared/plan-status/plan-status.component';
+import { PlanPaneComponent, SectionRequest } from '../../../../shared/plan-pane/plan-pane.component';
+import { Range, assignFragment, assignPlanStep, newSectionId, placeSection } from '../../../../shared/sections';
 import { SaveIndicatorComponent } from '../../../../shared/save-indicator/save-indicator.component';
 import { TestRunComponent } from '../../../../shared/test-run/test-run.component';
 import { FlowComponent } from '../../../../shared/flow.component';
@@ -33,7 +34,7 @@ const STEP_TITLES: Record<string, string> = {
   'area-select': 'Visual check'
 };
 
-type Tab = 'steps' | 'code' | 'plan' | 'run';
+type Tab = 'steps' | 'code' | 'run';
 
 /**
  * Edit mode for a saved test (/repo/:repoId/edit?path=...): the recording view's
@@ -50,7 +51,7 @@ type Tab = 'steps' | 'code' | 'plan' | 'run';
     MatIconModule,
     SectionedStepsComponent,
     LiveCodeComponent,
-    PlanStatusComponent,
+    PlanPaneComponent,
     SaveIndicatorComponent,
     TestRunComponent,
     StepInsertPickerComponent,
@@ -95,6 +96,9 @@ export class TestEditComponent implements OnInit, OnDestroy {
   ];
 
   @ViewChild(FlowComponent) private flow?: FlowComponent;
+  @ViewChild(SectionedStepsComponent) stepsView?: SectionedStepsComponent;
+  /** Selected steps (positions in order). */
+  stepSelection: Range | null = null;
   @ViewChild(TestRunComponent) private testRun?: TestRunComponent;
 
   /** Edit revision vs. the revision last written to disk. */
@@ -256,6 +260,24 @@ export class TestEditComponent implements OnInit, OnDestroy {
   onPlanPath(path: string | null): void {
     this.loadPlan(path);
     this.edited();
+  }
+
+  /** Plan pane: a section over the selected steps, bound to a narrative fragment or Gherkin step. */
+  onSectionRequest(request: SectionRequest): void {
+    const range = this.stepSelection;
+    if (!range) return;
+    const order = this.order;
+    const next = request.planStepId
+      ? assignPlanStep(order, this.sections, { id: request.planStepId, keyword: request.keyword, text: request.title }, range)
+      : request.planFragmentId
+        ? assignFragment(order, this.sections, { id: request.planFragmentId, quote: request.title }, range, request.keyword)
+        : placeSection(order, this.sections, { id: newSectionId(), keyword: request.keyword, title: request.title }, range);
+    this.onSections(next.map(s => (request.planFragmentId && s.planFragmentId === request.planFragmentId ? { ...s, keyword: request.keyword, title: request.title } : s)));
+    this.stepsView?.clearSelection();
+  }
+
+  onPlanCreated(option: { path: string; title: string }): void {
+    if (!this.plans.some(p => p.path === option.path)) this.plans = [...this.plans, option];
   }
 
   move(item: EditItem, delta: number, event?: Event): void {

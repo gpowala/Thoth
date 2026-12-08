@@ -1,0 +1,94 @@
+.pr {
+  border: 1px solid rgba(200, 121, 255, 0.35); border-radius: var(--radius); background: var(--surface-1); overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(124, 139, 255, 0.06), 0 12px 32px -18px rgba(200, 121, 255, 0.55);
+  animation: rise-in var(--dur-3) var(--ease-out) both;
+}
+.pr-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(100deg, rgba(124, 139, 255, 0.1), rgba(200, 121, 255, 0.07) 50%, transparent);
+}
+.pr-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-1); }
+.pr-spark {
+  font-size: 15px; line-height: 1; background: linear-gradient(135deg, #9aa5ff, #c879ff 55%, #4cc3e0);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.pr-model { padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: 10.5px; font-weight: 500; color: var(--text-3); }
+.pr-counts { display: flex; gap: 4px; }
+.pr-chip { padding: 1px 7px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; }
+.pr-chip.added { background: var(--success-soft); color: var(--success); }
+.pr-chip.changed { background: var(--warning-soft); color: var(--warning); }
+.pr-chip.removed { background: var(--danger-soft); color: var(--danger); }
+.pr-chip.same { background: var(--surface-2); color: var(--text-3); }
+
+.pr-same { display: flex; align-items: center; gap: 6px; padding: 10px 12px; font-size: 12.5px; color: var(--success); }
+.pr-same mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+.pr-body { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-height: 60vh; overflow-y: auto; }
+.pr.compact .pr-body { max-height: none; }
+
+.pr-scenario { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; animation: rise-in var(--dur-3) var(--ease-out) both; }
+.pr-scenario.added { border-color: rgba(62, 207, 142, 0.4); }
+.pr-scenario.removed { border-color: rgba(242, 85, 90, 0.35); }
+.pr-sc-head {
+  display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 10px; background: var(--bg-sunken);
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.pr-sc-kind { color: var(--text-3); font-weight: 500; }
+.pr-sc-name { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text-1); font-weight: 600; }
+.pr-badge { padding: 0 6px; border-radius: var(--radius-pill); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.pr-badge.added { background: var(--success-soft); color: var(--success); }
+.pr-badge.changed { background: var(--warning-soft); color: var(--warning); }
+.pr-badge.removed { background: var(--danger-soft); color: var(--danger); }
+
+.pr-row {
+  position: relative; display: grid; grid-template-columns: 16px 12px auto minmax(0, 1fr) auto; align-items: start; gap: 7px;
+  padding: 6px 10px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-1); cursor: pointer;
+  animation: rise-in var(--dur-3) var(--ease-out) both; transition: background-color var(--dur-1) ease, opacity var(--dur-2) ease;
+}
+.pr-sc-head + .pr-row { border-top: 0; }
+.pr-row:hover { background: var(--surface-2); }
+.pr-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: transparent; transition: background-color var(--dur-2) ease; }
+.pr-row.added::before { background: var(--success); }
+.pr-row.changed::before { background: var(--warning); }
+.pr-row.removed::before { background: var(--danger); }
+.pr-row.unchanged { color: var(--text-2); cursor: default; }
+.pr-row.unchanged .kw-chip { opacity: 0.7; }
+.pr-row.rejected { opacity: 0.5; }
+.pr-row.rejected .pr-new { text-decoration: line-through; text-decoration-color: var(--text-3); }
+.pr-row.removed:not(.rejected) .pr-text > span:first-child { text-decoration: line-through; text-decoration-color: var(--danger); }
+.pr-row input[type='checkbox'], .pr-sc-head input[type='checkbox'] { margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.pr-cb-space { width: 13px; }
+.pr-mark { font-family: var(--font-mono); font-weight: 700; text-align: center; line-height: 18px; }
+.pr-row.added .pr-mark { color: var(--success); }
+.pr-row.changed .pr-mark { color: var(--warning); }
+.pr-row.removed .pr-mark { color: var(--danger); }
+.pr-row .kw-chip { margin-top: 1px; }
+.pr-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
+.pr-old { color: var(--text-3); text-decoration: line-through; text-decoration-color: rgba(242, 85, 90, 0.6); font-weight: 400; }
+.pr-new { color: var(--text-1); }
+.pr-quote {
+  display: inline-flex; align-items: flex-start; gap: 3px; font-size: 11.5px; font-style: italic; color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.pr-quote mat-icon { flex: none; font-size: 13px; width: 13px; height: 13px; color: #c879ff; opacity: 0.8; }
+.pr-warn, .pr-keep { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
+.pr-warn { color: var(--warning); }
+.pr-keep { color: var(--text-3); }
+.pr-warn mat-icon, .pr-keep mat-icon { font-size: 13px; width: 13px; height: 13px; }
+.pr-id { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); line-height: 18px; }
+
+.pr-meta { grid-template-columns: 16px 12px auto minmax(0, 1fr); border-top: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.pr-meta-label { color: var(--text-3); font-weight: 500; line-height: 18px; }
+
+.pr-foot {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg-sunken);
+}
+.pr-foot .btn mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.pr-spacer { flex: 1; }
+.pr.compact .pr-row { grid-template-columns: 16px 10px auto minmax(0, 1fr); }
+.pr.compact .pr-row .pr-id { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pr, .pr-scenario, .pr-row { animation: none; }
+}

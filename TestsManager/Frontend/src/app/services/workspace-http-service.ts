@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ConfigurationProviderService } from './configuration-provider-service';
-import { Plan, PlanFile, RepositoryTree, Section, StructureEditItem, TestStructure, TreeNode, WorkspaceFile } from '../models/workspace';
+import { Plan, PlanFile, PlanFragment, PlanUsage, RepositoryTree, Section, StructureEditItem, TestStructure, TreeNode, WorkspaceFile } from '../models/workspace';
 
 /** Plan files of a repository tree, as select options. */
 export function planOptions(tree: RepositoryTree | undefined): { path: string; title: string }[] {
@@ -78,8 +78,21 @@ export class WorkspaceHttpService {
     });
   }
 
-  createPlan(payload: { repositoryId: number; name: string; description?: string; folder?: string }): Observable<PlanFile> {
+  /** 	extOnly (or a narrative) starts the plan without placeholder Gherkin. */
+  createPlan(payload: { repositoryId: number; name: string; description?: string; folder?: string; narrative?: string; textOnly?: boolean }): Observable<PlanFile> {
     return this.http.post<PlanFile>(`${this.baseUrl}/workspace/plan`, payload);
+  }
+
+  /** Tests bound to the plan, by step and by narrative fragment. */
+  getPlanUsage(repositoryId: number, path: string): Observable<PlanUsage> {
+    return this.http.get<PlanUsage>(`${this.baseUrl}/workspace/plan/usage`, {
+      params: { repositoryId: String(repositoryId), path: encodeURIComponent(path) }
+    });
+  }
+
+  /** Positions of fragments in an unsaved narrative (live highlights). */
+  anchorFragments(narrative: string, fragments: PlanFragment[]): Observable<{ fragments: PlanFragment[] }> {
+    return this.http.post<{ fragments: PlanFragment[] }>(`${this.baseUrl}/workspace/plan/anchor`, { narrative, fragments });
   }
 
   savePlan(payload: { repositoryId: number; path: string; plan: Plan; modifiedAt?: string }): Observable<PlanFile> {

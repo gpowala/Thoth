@@ -1,11 +1,12 @@
 // Thoth Tests Manager - desktop shell.
 //
 // This is a thin host around the two independent projects: it runs the
-// Backend build output (Backend/dist) on a bundled portable node.exe as a
-// separate child process, and serves the Frontend build output through the
+// Backend build output (Backend/dist) and the AI service (AiService/dist) on a bundled
+// portable node.exe as separate child processes, and serves the Frontend build output through the
 // privileged app:// protocol. Neither Backend nor Frontend knows about Electron;
 // the only coupling points are:
-//   - Backend env vars: PORT, THOTH_DATA_DIR, THOTH_PYTHON_DIR (install.bat, thoth_visual.py, ...)
+//   - Backend env vars: PORT, THOTH_DATA_DIR, THOTH_PYTHON_DIR (install.bat, thoth_visual.py, ...), THOTH_AI_URL
+//   - AI service env vars: PORT, THOTH_DATA_DIR (token fallback file, model, Copilot runtime state)
 //   - Frontend runtime config: /config.json (overridden here with the real backend URL)
 //   - Optional window.thothDesktop bridge (see preload.js)
 
@@ -21,6 +22,8 @@ const APP_SCHEME = 'app';
 const APP_ORIGIN = `${APP_SCHEME}://thoth`;
 const DEFAULT_BACKEND_PORT = 3000;
 const BACKEND_START_TIMEOUT_MS = 60_000;
+const DEFAULT_AI_PORT = 3100;
+const AI_START_TIMEOUT_MS = 30_000;
 const SMOKE_TEST = process.argv.includes('--smoke-test') || process.env.THOTH_DESKTOP_SMOKE_TEST === '1';
 
 protocol.registerSchemesAsPrivileged([
@@ -29,6 +32,7 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow = null;
 let backendProcess = null;
+let aiProcess = null;
 let backendUrl = null;
 let quitting = false;
 
@@ -41,6 +45,7 @@ function resolveLayout() {
             backendDir: path.join(res, 'backend'),
             frontendDir: path.join(res, 'frontend'),
             pythonDir: path.join(res, 'python'),
+            aiServiceDir: path.join(res, 'aiservice'),
             nodeExe: path.join(res, 'node', nodeName)
         };
     }
@@ -52,6 +57,7 @@ function resolveLayout() {
         backendDir: path.join(testsManagerDir, 'Backend'),
         frontendDir: path.join(testsManagerDir, 'Frontend', 'dist', 'thot-test-manager', 'browser'),
         pythonDir: path.join(testsManagerDir, 'python'),
+        aiServiceDir: path.join(testsManagerDir, 'AiService'),
         nodeExe: process.env.THOTH_NODE || (fs.existsSync(bundledNode) ? bundledNode : 'node')
     };
 }
@@ -65,33 +71,33 @@ function isPortFree(port) {
     });
 }
 
-async function findFreePort(start) {
+async function findFreePort(start, exclude = []) {
     for (let port = start; port < start + 100; port++) {
-        if (await isPortFree(port)) return port;
+        if (!exclude.includes(port) && await isPortFree(port)) return port;
     }
     throw new Error(`No free port found in range ${start}-${start + 99}`);
 }
 
-function openLogStream() {
+function openLogStream(name = 'backend.log') {
     const logDir = path.join(app.getPath('userData'), 'logs');
     fs.mkdirSync(logDir, { recursive: true });
-    return fs.createWriteStream(path.join(logDir, 'backend.log'), { flags: 'a' });
+    return fs.createWriteStream(path.join(logDir, name), { flags: 'a' });
 }
 
-function startBackend(layout, port, log) {
+function startBackend(layout, port, log, aiUrl) {
     const serverJs = path.join(layout.backendDir, 'dist', 'server.js');
     if (!fs.existsSync(serverJs)) {
         throw new Error(`Backend build output not found: ${serverJs}\nBuild it first (npm run build:all in TestsManager/Desktop).`);
     }
 
     const dataDir = app.getPath('userData');
-    log.write(`\n=== ${new Date().toISOString()} starting backend: ${layout.nodeExe} ${serverJs} (PORT=${port}, THOTH_DATA_DIR=${dataDir}, THOTH_PYTHON_DIR=${layout.pythonDir})\n`);
+    log.write(`\n=== ${new Date().toISOString()} starting backend: ${layout.nodeExe} ${serverJs} (PORT=${port}, THOTH_DATA_DIR=${dataDir}, THOTH_PYTHON_DIR=${layout.pythonDir}, THOTH_AI_URL=${aiUrl})\n`);
 
     // The Python venv defaults to %LOCALAPPDATA%\Thoth\venv (same default as python\install.bat);
     // THOTH_VENV in the environment overrides it for both.
     const child = spawn(layout.nodeExe, [serverJs], {
         cwd: layout.backendDir,
-        env: { ...process.env, PORT: String(port), THOTH_DATA_DIR: dataDir, THOTH_PYTHON_DIR: layout.pythonDir },
+        env: { ...process.env, PORT: String(port), THOTH_DATA_DIR: dataDir, THOTH_PYTHON_DIR: layout.pythonDir, THOTH_AI_URL: aiUrl },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true
     });
@@ -105,6 +111,36 @@ function startBackend(layout, port, log) {
     return child;
 }
 
+/**
+ * Starts the AI service (GitHub Copilot SDK). Optional: if it is missing or fails, the app
+ * keeps working and the backend's /ai proxy reports "AI unavailable".
+ */
+function startAiService(layout, port, log) {
+    const serverJs = path.join(layout.aiServiceDir, 'dist', 'server.js');
+    if (!fs.existsSync(serverJs)) {
+        log.write(`\n=== ${new Date().toISOString()} AI service not found: ${serverJs} (AI features unavailable)\n`);
+        return null;
+    }
+    const dataDir = app.getPath('userData');
+    log.write(`\n=== ${new Date().toISOString()} starting AI service: ${layout.nodeExe} ${serverJs} (PORT=${port}, THOTH_DATA_DIR=${dataDir})\n`);
+    const child = spawn(layout.nodeExe, [serverJs], {
+        cwd: layout.aiServiceDir,
+        env: { ...process.env, PORT: String(port), THOTH_DATA_DIR: dataDir },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+    });
+    const forward = (target) => (chunk) => {
+        log.write(chunk);
+        target.write(`[ai] ${chunk}`);
+    };
+    child.stdout.on('data', forward(process.stdout));
+    child.stderr.on('data', forward(process.stderr));
+    child.on('error', (err) => log.write(`[desktop] AI service failed to start: ${err.message}\n`));
+    child.on('exit', (code) => {
+        if (!quitting) log.write(`[desktop] AI service exited (code ${code}); AI features are unavailable.\n`);
+    });
+    return child;
+}
 function probeHealth(url) {
     return new Promise((resolve) => {
         const req = http.get(`${url}/health`, (res) => {
@@ -117,7 +153,7 @@ function probeHealth(url) {
 }
 
 /** Resolves once GET /health answers 200; rejects if the process dies or the timeout elapses. */
-function waitForBackend(url, child) {
+function waitForBackend(url, child, timeoutMs = BACKEND_START_TIMEOUT_MS, name = 'Backend') {
     return new Promise((resolve, reject) => {
         let done = false;
         const finish = (fn, value) => {
@@ -128,9 +164,9 @@ function waitForBackend(url, child) {
             child.off('error', onError);
             fn(value);
         };
-        const onExit = (code) => finish(reject, new Error(`Backend exited during startup (code ${code}).`));
-        const onError = (err) => finish(reject, new Error(`Could not start backend: ${err.message}`));
-        const timer = setTimeout(() => finish(reject, new Error('Timed out waiting for the backend to become ready.')), BACKEND_START_TIMEOUT_MS);
+        const onExit = (code) => finish(reject, new Error(`${name} exited during startup (code ${code}).`));
+        const onError = (err) => finish(reject, new Error(`Could not start ${name}: ${err.message}`));
+        const timer = setTimeout(() => finish(reject, new Error(`Timed out waiting for ${name} to become ready.`)), timeoutMs);
         child.once('exit', onExit);
         child.once('error', onError);
 
@@ -209,6 +245,10 @@ function stopBackend() {
         backendProcess.kill();
     }
     backendProcess = null;
+    if (aiProcess && aiProcess.exitCode === null) {
+        aiProcess.kill();
+    }
+    aiProcess = null;
 }
 
 /** Headless self-check: Angular rendered, got config.json and actually called the backend. */
@@ -219,19 +259,24 @@ async function runSmokeTest() {
         result = await mainWindow.webContents.executeJavaScript(`(async () => {
             const config = await (await fetch('config.json', { cache: 'no-store' })).json();
             const health = await (await fetch(config.backendApiBaseUrl + '/health')).json();
+            // AI service through the backend proxy: reachable, and the Copilot SDK + runtime load.
+            const aiHealth = await fetch(config.backendApiBaseUrl + '/ai/health').then(r => r.json()).catch(e => ({ error: String(e) }));
+            const aiStatus = await fetch(config.backendApiBaseUrl + '/ai/status').then(r => r.json()).catch(e => ({ error: String(e) }));
             const backendCalls = performance.getEntriesByType('resource')
                 .map(e => e.name).filter(n => n.startsWith(config.backendApiBaseUrl + '/') && !n.endsWith('/health'));
             return {
                 location: location.href,
                 rendered: !!document.querySelector('app-root')?.children.length,
                 desktopBridge: !!(window.thothDesktop && window.thothDesktop.isDesktop),
-                config, health, backendCalls
+                config, health, backendCalls,
+                ai: { health: aiHealth, sdk: aiStatus.sdk, tokenConfigured: aiStatus.tokenConfigured }
             };
         })()`);
         if (result.rendered && result.backendCalls.length > 0) break;
         await new Promise(r => setTimeout(r, 500));
     }
-    const ok = !!(result && result.rendered && result.desktopBridge && result.health?.status === 'ok' && result.backendCalls.length > 0);
+    const ok = !!(result && result.rendered && result.desktopBridge && result.health?.status === 'ok' && result.backendCalls.length > 0
+        && result.ai?.health?.ok && result.ai?.sdk?.ok);
     const line = `[smoke-test] ${ok ? 'PASS' : 'FAIL'} ${JSON.stringify(result)}`;
     console.log(line);
     // GUI builds have no attached console on Windows, so also persist the result.
@@ -295,7 +340,17 @@ async function bootstrap() {
     const port = await findFreePort(preferredPort);
     backendUrl = `http://localhost:${port}`;
 
-    backendProcess = startBackend(layout, port, log);
+    const aiPort = await findFreePort(Number(process.env.THOTH_AI_PORT) || DEFAULT_AI_PORT, [port]);
+    const aiUrl = `http://127.0.0.1:${aiPort}`;
+    const aiLog = openLogStream('ai-service.log');
+    aiProcess = startAiService(layout, aiPort, aiLog);
+    const aiReady = aiProcess
+        ? waitForBackend(aiUrl, aiProcess, AI_START_TIMEOUT_MS, 'AI service')
+            .then(() => console.log(`AI service ready at ${aiUrl}`))
+            .catch((error) => aiLog.write(`[desktop] ${error.message} AI features are unavailable.\n`))
+        : Promise.resolve();
+
+    backendProcess = startBackend(layout, port, log, aiUrl);
     await waitForBackend(backendUrl, backendProcess);
     console.log(`Backend ready at ${backendUrl} (node: ${layout.nodeExe})`);
 
@@ -311,6 +366,7 @@ async function bootstrap() {
     if (!SMOKE_TEST) checkPythonEnvironment(log).catch((error) => log.write(`[desktop] python check: ${error.message}\n`));
 
     if (SMOKE_TEST) {
+        await aiReady;
         const ok = await runSmokeTest();
         quitting = true;
         stopBackend();

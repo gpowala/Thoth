@@ -115,7 +115,7 @@ export class TestStructureComponent implements OnChanges, OnDestroy {
   }
 
   private strip(sections: Section[]) {
-    return sections.map(s => ({ id: s.id, keyword: s.keyword, title: s.title || undefined, planStepId: s.planStepId || undefined, fromKey: s.fromKey, toKey: s.toKey }));
+    return sections.map(s => ({ id: s.id, keyword: s.keyword, title: s.title || undefined, planStepId: s.planStepId || undefined, planFragmentId: s.planFragmentId || undefined, notes: s.notes || undefined, fromKey: s.fromKey, toKey: s.toKey }));
   }
 
   private payload() {

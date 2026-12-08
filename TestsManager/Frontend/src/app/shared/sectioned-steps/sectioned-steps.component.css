@@ -391,3 +391,169 @@
   color: var(--text-3);
   font-size: 12.5px;
 }
+
+/* Narrative fragment binding */
+.ss-frag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  height: 20px;
+  padding: 0 2px 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.ss-frag-chip mat-icon {
+  flex: none;
+  font-size: 13px;
+  width: 13px;
+  height: 13px;
+  color: var(--text-3);
+}
+
+.ss-frag-chip.missing {
+  border-color: rgba(229, 180, 84, 0.5);
+  color: var(--warning);
+}
+
+.ss-frag-chip button {
+  display: inline-flex;
+  padding: 1px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.ss-frag-chip button:hover {
+  opacity: 1;
+}
+
+.ss-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--text-3);
+}
+
+/* Section notes */
+.ss-note-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity var(--dur-1) ease, color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.ss-band:hover .ss-note-btn,
+.ss-note-btn.has-notes,
+.ss-note-btn.open,
+.ss-note-btn:focus-visible {
+  opacity: 1;
+}
+
+.ss-note-btn:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.ss-note-btn.has-notes {
+  color: var(--kw);
+}
+
+.ss-note-btn mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.ss-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.ss-notes-input {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+.ss-notes-input:focus {
+  border-color: var(--kw);
+  box-shadow: 0 0 0 3px var(--kw-soft);
+}
+
+.ss-notes-hint {
+  align-self: flex-end;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.ss-notes-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: -4px 0 12px;
+  padding: 4px 8px;
+  border: 0;
+  border-left: 0;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 12px;
+  text-align: left;
+  cursor: text;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.ss-notes-preview:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-1);
+}
+
+.ss-notes-preview mat-icon {
+  flex: none;
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--kw);
+}
+
+.ss-notes-preview span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ss-notes-more {
+  flex: none;
+  color: var(--text-3);
+}

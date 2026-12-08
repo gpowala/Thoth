@@ -302,3 +302,132 @@
 .pe-steps.cdk-drop-list-dragging .pe-step:not(.cdk-drag-placeholder) {
   transition: transform 240ms var(--ease-out);
 }
+
+/* Narrative + highlights */
+.pe-block {
+  margin-bottom: 18px;
+}
+
+.pe-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.pe-gherkin-head {
+  margin-top: 4px;
+}
+
+.pe-count {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+}
+
+.pe-hl {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.pe-hl mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+}
+
+.pe-frags {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.pe-frag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--text-2);
+  animation: rise-in var(--dur-2) var(--ease-out) both;
+  transition: background-color var(--dur-1) ease;
+}
+
+.pe-frag:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-1);
+}
+
+.pe-frag:hover .pe-step-remove {
+  opacity: 1;
+}
+
+.pe-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.pe-frag-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pe-frag.orphaned .pe-frag-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: rgba(229, 180, 84, 0.6);
+}
+
+.pe-orphan {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid rgba(229, 180, 84, 0.45);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--warning);
+}
+
+.pe-from {
+  flex: none;
+  font-size: 15px !important;
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--accent);
+  cursor: help;
+}
+
+.pe-from.orphaned {
+  color: var(--warning);
+}
+
+.pe-no-gherkin {
+  margin-bottom: 12px;
+  line-height: 1.55;
+}
+
+.pe-review { display: block; margin-bottom: 14px; }
+

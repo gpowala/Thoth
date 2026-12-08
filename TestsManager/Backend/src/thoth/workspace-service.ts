@@ -2,8 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { composeScriptFile, parseMarker, readHeader, splitScriptFile } from './markers';
-import { ThotLayout, WorkspaceRoot, toPosix } from './repository-scanner';
-import { Plan, clonePlan, createPlan, parsePlan, serializePlan } from './plan';
+import { RepositoryScanner, ThotLayout, TreeNode, WorkspaceRoot, toPosix, walk } from './repository-scanner';
+import { Plan, createPlan, parsePlan, preparePlanForSave, serializePlan } from './plan';
+import { AnchoredFragment, PlanFragment, anchorFragments } from './fragments';
 import {
     StructureEditItem,
     StructureSection,
@@ -242,7 +243,21 @@ export function moveItem(layout: ThotLayout, fromPath: string, toPath: string): 
 export interface PlanFile {
     path: string;
     modifiedAt: string;
-    plan: Plan;
+    /** Fragments carry their current position in the narrative (or `orphaned`). */
+    plan: Omit<Plan, 'fragments'> & { fragments: AnchoredFragment[] };
+}
+
+/** A plan with its fragments anchored against its narrative. */
+export function withAnchors(plan: Plan): PlanFile['plan'] {
+    return { ...plan, fragments: anchorFragments(plan.narrative, plan.fragments) };
+}
+
+/** Live anchoring for an unsaved narrative (editor highlights while typing). */
+export function anchorPlanFragments(narrative: unknown, fragments: unknown): AnchoredFragment[] {
+    const list: PlanFragment[] = (Array.isArray(fragments) ? fragments : [])
+        .filter((f: any) => f && typeof f.quote === 'string')
+        .map((f: any) => ({ id: String(f.id ?? ''), quote: f.quote, prefix: String(f.prefix ?? ''), suffix: String(f.suffix ?? '') }));
+    return anchorFragments(String(narrative ?? ''), list);
 }
 
 function requirePlanPath(layout: ThotLayout, relPath: string) {
@@ -257,18 +272,18 @@ export function readPlanFile(layout: ThotLayout, relPath: string): PlanFile {
     return {
         path: target.rel,
         modifiedAt: fs.statSync(target.abs).mtime.toISOString(),
-        plan: parsePlan(fs.readFileSync(target.abs, 'utf8'))
+        plan: withAnchors(parsePlan(fs.readFileSync(target.abs, 'utf8')))
     };
 }
 
-export function createPlanFile(layout: ThotLayout, input: { name: string; description?: string; folder?: string }): string {
+export function createPlanFile(layout: ThotLayout, input: { name: string; description?: string; folder?: string; narrative?: string; textOnly?: boolean }): string {
     const name = input.name?.trim();
     if (!name) throw new WorkspaceError('Plan name is required.');
     const folder = sanitizeFolder(input.folder);
     const dir = folder ? resolveWorkspacePath(layout, `${layout.rootNames.plans}/${folder}`, ['plans']).abs : layout.dirs.plans;
     fs.mkdirSync(dir, { recursive: true });
     const { abs } = uniqueFilePath(dir, slugify(name, 'plan'), '.plan');
-    fs.writeFileSync(abs, serializePlan(createPlan(name, input.description)));
+    fs.writeFileSync(abs, serializePlan(createPlan(name, input.description, input.narrative, !!input.textOnly || !!input.narrative?.trim())));
     return relOf(layout, abs);
 }
 
@@ -277,10 +292,56 @@ export function savePlanFile(layout: ThotLayout, relPath: string, plan: unknown,
     const target = requirePlanPath(layout, relPath);
     if (!fs.existsSync(target.abs)) throw new WorkspaceError('Plan not found.', 404);
     checkUnchanged(target.abs, expectedModifiedAt);
-    const model = clonePlan(plan);
+    // Fragments are re-anchored against the saved narrative (quote/context refreshed; orphans kept).
+    const model = preparePlanForSave(plan);
     if (!model.feature.trim()) throw new WorkspaceError('Feature name is required.');
     fs.writeFileSync(target.abs, serializePlan(model));
     return readPlanFile(layout, target.rel);
+}
+
+export interface PlanUsage {
+    path: string;
+    tests: { path: string; title: string; steps: string[]; fragments: string[] }[];
+    /** Plan step id -> tests whose sections bind it. */
+    byStep: Record<string, string[]>;
+    /** Narrative fragment id -> tests whose sections bind it. */
+    byFragment: Record<string, string[]>;
+    /** Notes written on sections bound to this plan's steps or fragments (extra context for the AI). */
+    notes: { test: string; section: string; keyword: string; planStepId?: string; planFragmentId?: string; text: string }[];
+}
+
+/** Which recorded tests are bound to a plan, and which of its steps / fragments they use. */
+export function planUsage(layout: ThotLayout, relPath: string): PlanUsage {
+    const target = requirePlanPath(layout, relPath);
+    if (!fs.existsSync(target.abs)) throw new WorkspaceError('Plan not found.', 404);
+    const usage: PlanUsage = { path: target.rel, tests: [], byStep: {}, byFragment: {}, notes: [] };
+    const add = (map: Record<string, string[]>, id: string, test: string) => {
+        if (!(map[id] ??= []).includes(test)) map[id].push(test);
+    };
+    walk(new RepositoryScanner(layout.repoDir).scan().tests, (node: TreeNode) => {
+        if (node.type !== 'test' || node.plan !== target.rel) return;
+        const steps = [...new Set(node.planSteps ?? [])];
+        const fragments = [...new Set(node.planFragments ?? [])];
+        usage.tests.push({ path: node.path, title: node.title || node.name, steps, fragments });
+        steps.forEach(id => add(usage.byStep, id, node.path));
+        fragments.forEach(id => add(usage.byFragment, id, node.path));
+        try {
+            for (const s of readTestStructure(layout, node.path).sections) {
+                if (!s.notes?.trim() || !(s.planStepId || s.planFragmentId)) continue;
+                usage.notes.push({
+                    test: node.path,
+                    section: s.title || s.keyword,
+                    keyword: s.keyword,
+                    ...(s.planStepId ? { planStepId: s.planStepId } : {}),
+                    ...(s.planFragmentId ? { planFragmentId: s.planFragmentId } : {}),
+                    text: s.notes
+                });
+            }
+        } catch {
+            // An unreadable test still counts as bound; it just contributes no notes.
+        }
+    });
+    return usage;
 }
 
 function checkUnchanged(abs: string, expectedModifiedAt?: string) {

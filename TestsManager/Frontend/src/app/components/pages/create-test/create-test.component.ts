@@ -20,7 +20,8 @@ import { InsertSide, Plan, Section, StepInsert, TreeNode } from '../../../models
 import { SectionedItem, SectionedStepsComponent, StepFilter } from '../../../shared/sectioned-steps/sectioned-steps.component';
 import { planOptions } from '../../../services/workspace-http-service';
 import { LiveCodeComponent } from '../../../shared/live-code/live-code.component';
-import { PlanStatusComponent } from '../../../shared/plan-status/plan-status.component';
+import { PlanPaneComponent, SectionRequest } from '../../../shared/plan-pane/plan-pane.component';
+import { Range, assignFragment, assignPlanStep, newSectionId, placeSection } from '../../../shared/sections';
 import { SaveIndicatorComponent } from '../../../shared/save-indicator/save-indicator.component';
 import { TestRunComponent } from '../../../shared/test-run/test-run.component';
 import { JobStatus } from '../../../models/python';
@@ -46,7 +47,7 @@ export enum TestCreationStatus {
     StepInsertPickerComponent,
     SectionedStepsComponent,
     LiveCodeComponent,
-    PlanStatusComponent,
+    PlanPaneComponent,
     SaveIndicatorComponent,
     TestRunComponent,
     FlowComponent
@@ -333,6 +334,41 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Plan pane (right): sections from narrative selections / Gherkin steps
+  // ---------------------------------------------------------------------------
+
+  @ViewChild(SectionedStepsComponent) stepsView?: SectionedStepsComponent;
+  /** Selected recorded steps (positions in the steps view's order). */
+  stepSelection: Range | null = null;
+
+  /** Keys section ranges refer to (same order as the steps view). */
+  get sectionOrder(): string[] {
+    return [...new Set(this.sectionedItems.map(i => i.ownerKey))];
+  }
+
+  get showPane(): boolean {
+    return !!this.session.guid && !!this.session.repositoryId && this.status !== TestCreationStatus.SESSION_SETUP;
+  }
+
+  onSectionRequest(request: SectionRequest): void {
+    const range = this.stepSelection;
+    const order = this.sectionOrder;
+    if (!range) return;
+    const sections = this.session.status.sections;
+    const next = request.planStepId
+      ? assignPlanStep(order, sections, { id: request.planStepId, keyword: request.keyword, text: request.title }, range)
+      : request.planFragmentId
+        ? assignFragment(order, sections, { id: request.planFragmentId, quote: request.title }, range, request.keyword)
+        : placeSection(order, sections, { id: newSectionId(), keyword: request.keyword, title: request.title }, range);
+    this.saveStructure(next.map(s => (s.planFragmentId === request.planFragmentId && request.planFragmentId ? { ...s, keyword: request.keyword, title: request.title } : s)), this.session.status.planPath);
+    this.stepsView?.clearSelection();
+  }
+
+  onPlanCreated(option: { path: string; title: string }): void {
+    if (!this.planChoices.some(p => p.path === option.path)) this.planChoices = [...this.planChoices, option];
+  }
+
   saveStructure(sections: Section[], planPath: string | null): void {
     this.recordingSessionService.setStructure(this.session, sections, planPath).subscribe({
       error: (error) => console.error('Error saving sections:', error)
@@ -505,12 +541,12 @@ export class CreateTestComponent implements OnInit, AfterViewInit, OnDestroy {
   // Tabs: Steps | Code | Plan | Run
   // ---------------------------------------------------------------------------
 
-  activeTab: 'steps' | 'code' | 'plan' | 'run' = 'steps';
+  activeTab: 'steps' | 'code' | 'run' = 'steps';
   /** Code changed while another tab was open. */
   unseenCode = false;
   private seenCodeVersion = 0;
 
-  setTab(tab: 'steps' | 'code' | 'plan' | 'run'): void {
+  setTab(tab: 'steps' | 'code' | 'run'): void {
     this.activeTab = tab;
     if (tab === 'code') {
       this.unseenCode = false;

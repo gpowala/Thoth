@@ -1,0 +1,197 @@
+<div class="pp-resize" role="separator" aria-orientation="vertical" aria-label="Resize plan pane" tabindex="0"
+  [attr.aria-valuenow]="width" (pointerdown)="startResize($event)" (keydown)="onResizeKey($event)" [hidden]="collapsed"></div>
+
+@if (collapsed) {
+  <button type="button" class="pp-rail" (click)="toggle()" title="Show the plan pane" aria-label="Show the plan pane">
+    <mat-icon>keyboard_double_arrow_left</mat-icon>
+    <span class="pp-rail-label">Plan</span>
+    @if (plan) {
+      <span class="pp-rail-count tabular" [title]="assignedTotal + ' of ' + bindableTotal + ' plan parts assigned'">{{ assignedTotal }}/{{ bindableTotal }}</span>
+    }
+    @if (orphanCount) { <span class="pp-rail-warn" title="Orphaned highlights">!</span> }
+  </button>
+} @else {
+  <div class="pp">
+    <header class="pp-head">
+      <mat-icon class="pp-head-icon">event_note</mat-icon>
+      <select class="select pp-select" [ngModel]="planPath" (ngModelChange)="choosePlan($event)" aria-label="Plan bound to this test">
+        <option [ngValue]="null">No plan</option>
+        @for (p of plans; track p.path) { <option [ngValue]="p.path">{{ p.title }}</option> }
+      </select>
+      @switch (saveStatus) {
+        @case ('saving') { <span class="pp-save"><span class="pp-spinner"></span>Saving</span> }
+        @case ('pending') { <span class="pp-save pending" title="Unsaved changes"><span class="pp-dot"></span></span> }
+        @case ('saved') { <span class="pp-save ok" title="Plan saved"><mat-icon>cloud_done</mat-icon></span> }
+        @case ('conflict') { <button type="button" class="pp-save bad" (click)="reload()" [title]="saveMessage"><mat-icon>warning_amber</mat-icon>Reload</button> }
+        @case ('error') { <button type="button" class="pp-save bad" (click)="save(false)" [title]="saveMessage"><mat-icon>error_outline</mat-icon>Retry</button> }
+      }
+      <button type="button" class="icon-btn borderless" (click)="toggle()" title="Collapse the plan pane"><mat-icon>keyboard_double_arrow_right</mat-icon></button>
+    </header>
+
+    <div class="pp-scroll">
+      @if (!planPath) {
+        <div class="pp-empty">
+          <mat-icon>edit_note</mat-icon>
+          <div class="pp-empty-title">No plan bound to this test</div>
+          <p>Pick a plan above, or start a new one by writing what the test should do in your own words.</p>
+          <button type="button" class="btn btn-primary" (click)="newTextPlan()" [disabled]="!repositoryId || creating">
+            <mat-icon>add</mat-icon>New text plan
+          </button>
+        </div>
+      } @else if (loading && !file) {
+        <div class="pp-loading"><span class="skeleton" style="width: 45%"></span><span class="skeleton" style="width: 85%"></span><span class="skeleton" style="width: 70%"></span></div>
+      } @else if (error && !file) {
+        <div class="pp-error"><mat-icon>error_outline</mat-icon>{{ error }}</div>
+      } @else if (file) {
+        <div class="pp-feature" [title]="file.path">{{ file.plan.feature || 'Untitled plan' }}</div>
+
+        <!-- Narrative -->
+        <section class="pp-block">
+          <div class="pp-block-head">
+            <span>Narrative</span>
+            @if (fragments.length) { <span class="pp-count tabular">{{ fragments.length }} highlighted</span> }
+          </div>
+          <app-narrative-editor
+            [text]="narrative"
+            [fragments]="fragments"
+            [colors]="colors"
+            [pending]="textSel"
+            [activeId]="activeFragment"
+            [glow]="ai.busy"
+            (textChange)="onNarrative($event)"
+            (selectionChange)="onTextSelection($event)"
+          >
+            <app-ai-button ne-corner [busy]="ai.busy" [hasText]="!!narrative.trim()" [hasGherkin]="stepTotal > 0"
+              [instructions]="ai.instructions" (generate)="generateGherkin($event)" (cancel)="ai.cancel()"></app-ai-button>
+          </app-narrative-editor>
+
+          @if (ai.busy) {
+            <div class="ai-progress" role="status" data-ai-progress>
+              <span class="ai-progress-spark">✦</span>
+              <span class="ai-progress-text">{{ ai.stageLabel }}</span>
+              <button type="button" class="ai-progress-cancel" (click)="ai.cancel()">Cancel</button>
+              <span class="ai-progress-bar"></span>
+            </div>
+          }
+
+          @if (textSel) {
+            <div class="pp-selbar">
+              <div class="pp-selquote" [title]="selectedQuote">“{{ selectedQuote }}”</div>
+              <div class="pp-selrow">
+                <select class="select pp-kw" [(ngModel)]="newKeyword" aria-label="Section keyword">
+                  @for (k of keywords; track k) { <option [value]="k">{{ k }}</option> }
+                </select>
+                <input class="input pp-title" [(ngModel)]="newTitle" placeholder="Title (defaults to the text)" (keydown.enter)="createFromSelection()">
+              </div>
+              <div class="pp-selrow">
+                <button type="button" class="btn btn-primary pp-create" (click)="createFromSelection()" [disabled]="!selectionCount || creating"
+                  [title]="selectionCount ? '' : 'Select recorded steps on the left first'">
+                  <mat-icon>segment</mat-icon>Create section from selection
+                </button>
+                <button type="button" class="btn btn-ghost" (click)="addFragment()" title="Keep this text as a highlight to assign later">
+                  <mat-icon>border_color</mat-icon>Highlight
+                </button>
+              </div>
+              @if (!selectionCount) {
+                <div class="pp-hint"><mat-icon>info</mat-icon>Select recorded steps on the left (click, Shift+click) to group them under this text.</div>
+              } @else {
+                <div class="pp-hint ok"><mat-icon>check_circle</mat-icon>{{ selectionCount }} recorded {{ selectionCount === 1 ? 'step' : 'steps' }} selected.</div>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- Highlights (fragments) -->
+        @if (fragments.length) {
+          <section class="pp-block">
+            <div class="pp-block-head"><span>Highlights</span>
+              @if (orphanCount) { <span class="pp-count warn tabular">{{ orphanCount }} orphaned</span> }
+            </div>
+            <div class="pp-list">
+              @for (f of fragments; track f.id) {
+                @let bound = sectionFor('fragment', f.id);
+                <div class="pp-row pp-frag" draggable="true" [class.orphaned]="f.orphaned" [class.assigned]="!!bound"
+                  (dragstart)="onFragmentDragStart($event, f)" (mouseenter)="activeFragment = f.id" (mouseleave)="activeFragment = null"
+                  [title]="f.orphaned ? 'This text is no longer in the narrative. Select new text and re-anchor it.' : 'Drag onto recorded steps to assign'">
+                  <span class="pp-swatch" [style.background]="colors[f.id] || null"></span>
+                  <span class="pp-text">“{{ quote(f) }}”</span>
+                  @if (f.orphaned) {
+                    <span class="pp-status orphaned">orphaned</span>
+                    @if (textSel) {
+                      <button type="button" class="btn btn-ghost pp-act" (click)="reanchor(f)">Re-anchor</button>
+                    }
+                  } @else if (bound) {
+                    <button type="button" class="pp-status assigned" (click)="showSection.emit(bound)" title="Select the assigned steps"><mat-icon>link</mat-icon>{{ rangeLabel(bound) }}</button>
+                  } @else {
+                    <span class="pp-status">unassigned</span>
+                  }
+                  @if (selectionCount && !f.orphaned) {
+                    <button type="button" class="btn btn-ghost pp-act" (click)="assignFragment(f)">Assign</button>
+                  }
+                  <button type="button" class="icon-btn borderless tiny pp-remove" (click)="removeFragment(f)" title="Remove highlight"><mat-icon>close</mat-icon></button>
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- Gherkin -->
+        <section class="pp-block">
+          <div class="pp-block-head"><span>Gherkin</span>
+            @if (stepTotal) { <span class="pp-count tabular">{{ stepTotal }} steps</span> }
+            @if (file.plan.source === 'ai') {
+              <span class="pp-count ai-source" [title]="'Generated by ' + (file.plan.model || 'AI') + (file.plan.generated ? ' · ' + file.plan.generated : '')">✦ AI</span>
+            }
+          </div>
+          @if (ai.error) {
+            <div class="ai-error" role="alert" data-ai-error>
+              <mat-icon>error_outline</mat-icon>
+              <span class="ai-error-text">{{ ai.error.message }}</span>
+              <span class="ai-error-actions">
+                @if (ai.error.setup) { <a class="btn btn-ghost" routerLink="/configuration">Configuration</a> }
+                <button type="button" class="btn btn-ghost" (click)="ai.retry()" data-ai-retry><mat-icon>refresh</mat-icon>Retry</button>
+                <button type="button" class="icon-btn borderless tiny" (click)="ai.dismissError()" title="Dismiss"><mat-icon>close</mat-icon></button>
+              </span>
+            </div>
+          }
+          @if (ai.review) {
+            <app-plan-review [review]="ai.review" [bound]="ai.bound" [applying]="applying" [compact]="true"
+              (apply)="applyAiReview($event)" (discard)="ai.discard()"></app-plan-review>
+          } @else if (ai.busy) {
+            <div class="ai-skeleton" aria-hidden="true">
+              @for (w of [62, 84, 71, 55]; track $index) { <span class="skeleton" [style.width.%]="w" [style.animation-delay.ms]="$index * 120"></span> }
+            </div>
+          } @else {
+          @for (sc of file.plan.scenarios; track sc.id) {
+            @if (file.plan.scenarios.length > 1 || sc.name) { <div class="pp-scenario">{{ sc.kind }}: {{ sc.name }}</div> }
+            <div class="pp-list">
+              @for (st of sc.steps; track st.id) {
+                @let status = stepStatus(st);
+                @let bound = sectionFor('step', st.id);
+                <div class="pp-row pp-step" draggable="true" [class]="'pp-row pp-step ' + status" (dragstart)="onStepDragStart($event, st)"
+                  (mouseenter)="activeFragment = st.from ?? null" (mouseleave)="activeFragment = null" title="Drag onto recorded steps to assign">
+                  <span class="kw-chip" [class]="kwClass(st.keyword)">{{ st.keyword }}</span>
+                  <span class="pp-text">{{ st.text }}</span>
+                  @if (bound) {
+                    <button type="button" class="pp-status assigned" (click)="showSection.emit(bound)" title="Select the assigned steps"><mat-icon>link</mat-icon>{{ rangeLabel(bound) }}</button>
+                  } @else {
+                    <span class="pp-status" [class.orphaned]="status === 'orphaned'" [title]="status === 'orphaned' ? 'The narrative text this step came from is gone' : ''">{{ status }}</span>
+                  }
+                  @if (selectionCount) {
+                    <button type="button" class="btn btn-ghost pp-act" (click)="assignStep(st)">Assign</button>
+                  }
+                </div>
+              }
+            </div>
+          } @empty {
+            <div class="pp-note">
+              No Gherkin yet. Select text in the narrative to create sections directly, or press <span class="ai-inline">✦</span> in the
+              narrative to generate Gherkin from it with AI.
+            </div>
+          }
+          }
+        </section>
+      }
+    </div>
+  </div>
+}
